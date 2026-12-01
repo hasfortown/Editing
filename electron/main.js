@@ -592,6 +592,39 @@ ipcMain.handle('photo:autoPath', async (_e, name) => {
   return out;
 });
 
+// ---------- Combine clips into one video file (FFmpeg trim + concat) ----------
+ipcMain.handle('media:combine', async (_e, o) => {
+  try {
+    const { segments, width, height, fps, name } = o;
+    const W = Math.max(2, Math.round(width / 2) * 2), H = Math.max(2, Math.round(height / 2) * 2);
+    const dir = path.join(app.getPath('videos') || app.getPath('documents'), 'Cutroom Combined');
+    await fsp.mkdir(dir, { recursive: true });
+    const base = String(name || 'Combined').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 60);
+    let out = path.join(dir, base + '.mp4'); for (let i = 2; fs.existsSync(out); i++) out = path.join(dir, `${base} ${i}.mp4`);
+    const args = ['-hide_banner', '-y']; const f = []; let n = 0; const labels = [];
+    const total = segments.reduce((a, s) => a + s.dur, 0);
+    segments.forEach((s, i) => {
+      const sp = s.speed || 1;
+      if (s.kind === 'image') args.push('-loop', '1', '-t', s.dur.toFixed(4), '-i', s.path);
+      else args.push('-ss', Math.max(0, s.in).toFixed(4), '-t', (s.dur * sp + 0.05).toFixed(4), '-i', s.path);
+      const vi = n++;
+      f.push(`[${vi}:v]setpts=(PTS-STARTPTS)/${sp},scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fps},trim=0:${s.dur.toFixed(4)},setpts=PTS-STARTPTS,format=yuv420p[v${i}]`);
+      if (s.audio && s.kind !== 'image') f.push(`[${vi}:a]aformat=sample_rates=48000:channel_layouts=stereo,${atempoChain(sp).join(',') || 'anull'},volume=${(s.volume ?? 1).toFixed(3)},asetpts=PTS-STARTPTS,apad,atrim=0:${s.dur.toFixed(4)}[a${i}]`);
+      else { args.push('-f', 'lavfi', '-t', s.dur.toFixed(4), '-i', 'anullsrc=r=48000:cl=stereo'); f.push(`[${n++}:a]atrim=0:${s.dur.toFixed(4)}[a${i}]`); }
+      labels.push(`[v${i}][a${i}]`);
+    });
+    f.push(`${labels.join('')}concat=n=${segments.length}:v=1:a=1[v][a]`);
+    const gf = path.join(os.tmpdir(), `cutroom-combine-${Date.now()}.txt`); await fsp.writeFile(gf, f.join(';\n'));
+    args.push('-filter_complex_script', gf, '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out);
+    const proc = spawn(FFMPEG, args, { windowsHide: true }); let err = '';
+    proc.stderr.on('data', (d) => { const t = d.toString(); err = (err + t).slice(-4000); const m = /time=(\d+):(\d+):([\d.]+)/.exec(t); if (m && total) sendToWin('media:combineProgress', Math.min(1, (+m[1] * 3600 + +m[2] * 60 + +m[3]) / total)); });
+    const code = await new Promise((r) => { proc.on('close', r); proc.on('error', () => r(-1)); });
+    fsp.unlink(gf).catch(() => {});
+    if (code !== 0) return { ok: false, error: err.split('\n').filter(Boolean).slice(-3).join(' ') };
+    return { ok: true, path: out };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
+
 // ---------- Generic file dialogs (animation app, assets) ----------
 ipcMain.handle('file:saveDialog', async (_e, o = {}) => {
   const base = o.dir === 'videos' ? app.getPath('videos') : app.getPath('documents');

@@ -641,6 +641,10 @@
       const sel = C.selectedClips();
       C.menu(e.clientX, e.clientY, [
         { label: 'Split at playhead', icon: 'split', key: 'S', disabled: !inside, action: () => C.ops.splitAtPlayhead() },
+        { label: 'Trim start to playhead', icon: 'prevFrame', key: 'Q', disabled: !inside, action: () => { if (!C.selection.has(c.id)) C.select([c.id]); C.ops.trimTo('start'); } },
+        { label: 'Trim end to playhead', icon: 'nextFrame', key: 'W', disabled: !inside, action: () => { if (!C.selection.has(c.id)) C.select([c.id]); C.ops.trimTo('end'); } },
+        { label: 'Unlink video & audio', icon: 'detach', disabled: !c.group || !C.allClips().some((x) => x !== c && x.group === c.group && (x.kind === 'audio') !== (c.kind === 'audio')), action: () => C.ops.unlinkAudio(c) },
+        { label: 'Combine selected clips', icon: 'merge', key: 'Ctrl+J', disabled: sel.filter((x) => x.kind === 'video' || x.kind === 'image').length < 2, action: () => C.ops.combine() },
         { label: 'Rename…', icon: 'text', key: 'F2', action: () => C.ops.rename(c) },
         { swatches: C.LABELS, current: c.label, action: (col) => C.ops.label(col) },
         { label: 'Duplicate', icon: 'copy', key: 'Ctrl+D', action: () => C.ops.duplicate() },

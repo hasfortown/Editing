@@ -9,6 +9,24 @@ A fast, clean multi-track video editor for Windows. It has a modern dark interfa
 3. Follow the setup wizard. It installs only for your user, so no admin rights are needed, and it adds Start Menu and desktop shortcuts.
 4. To uninstall, go to **Settings → Apps → Cutroom → Uninstall**.
 
+## What's new in 1.9
+
+- **🔊 Video sound comes in on its own audio layer:** when you add a video, its audio is placed on a separate audio track automatically. They're **linked**, so they still select, move, split, trim, and delete together. Right-click → **Unlink video & audio** to edit them separately. Turn this off in **Project → Editing** if you prefer.
+- **⧉ Combine clips (Ctrl+J):** select two or more clips and press **Combine**.
+  - Pieces you cut from the same video are re-joined **instantly** with no quality loss.
+  - Different clips are rendered into **one new video** (saved in *Videos → Cutroom Combined*) that replaces them. It keeps the first clip's look, and its sound comes in on its own audio layer.
+  - Undo brings the originals back.
+- **✂️ Nicer cutting:**
+  - **Q** cuts away everything before the playhead, and **W** everything after it. The gap closes automatically.
+  - The **blade tool** shows a live cut line with the exact time, snaps to the playhead, and has a blade cursor.
+  - A quick **flash** shows exactly where each cut happened.
+  - **Remove gaps** closes the empty spaces in one click.
+- **Simpler editing:** a labelled action bar appears above the timeline when you select clips: **Split · Trim start · Trim end · Combine · Remove gaps · Delete**. These are also in the right-click menu and the command palette (Ctrl+K).
+- **🌍 Internet collaboration fixes:**
+  - Sessions no longer fall back to same-Wi-Fi-only because of an over-strict startup check.
+  - If the two computers can't connect directly (common on phone hotspots and many home routers), Cutroom now **automatically relays the session through the connection service**. Everything stays end-to-end encrypted with the secret in your join code.
+  - Adds a public relay server as an extra route.
+
 ## What's new in 1.8
 
 - **🌍 Collaborate from anywhere, not just the same Wi-Fi.**

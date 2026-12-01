@@ -691,6 +691,10 @@
     root.appendChild(C.h(`<div class="insp-head"><div class="insp-title"><span class="dot" style="background:var(--muted)"></span><b>Project</b><small>${s.width}×${s.height}</small></div></div>`));
     const body = C.h('<div class="insp-body"></div>'); root.appendChild(body);
     const sec = section(body, 'Canvas');
+    const ed = section(body, 'Editing');
+    const row = C.h(`<label class="ph-chk" style="font-size:12.5px;color:var(--text-2)"><input type="checkbox" ${C.cutting && C.cutting.splitAudio ? 'checked' : ''}> Put video sound on its own audio layer</label>`);
+    row.querySelector('input').onchange = (e) => C.cutting.setSplitAudio(e.target.checked);
+    ed.appendChild(row); ed.appendChild(C.h('<p class="hint" style="margin-top:4px">Linked, so they still move together. Right-click → Unlink video & audio to edit them separately.</p>'));
     const chips = C.h('<div class="chips"></div>');
     Object.keys(C.ASPECTS).forEach((a) => {
       const b = C.h(`<button class="chip ${s.aspect === a ? 'on' : ''}">${a}</button>`);

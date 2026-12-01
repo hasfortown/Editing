@@ -47,6 +47,8 @@ contextBridge.exposeInMainWorld('native', {
   collabRtcCachePath: (id, ext) => ipcRenderer.invoke('collab:rtcCachePath', id, ext),
   collabRtcMediaSaved: (id, p) => ipcRenderer.invoke('collab:rtcMediaSaved', id, p),
   appendBinary: (p, b) => ipcRenderer.invoke('fs:appendBinary', p, b),
+  combineClips: (o) => ipcRenderer.invoke('media:combine', o),
+  onCombineProgress: (cb) => { ipcRenderer.removeAllListeners('media:combineProgress'); ipcRenderer.on('media:combineProgress', (_e, v) => cb(v)); },
   onCollab: (ch, cb) => ipcRenderer.on('collab:' + ch, (_e, ...a) => cb(...a)),
   // sharing
   sharePack: (o) => ipcRenderer.invoke('share:pack', o),
