@@ -653,6 +653,7 @@
         '-',
         { label: 'Detach audio', icon: 'detach', disabled: !(c.kind === 'video' && C.hasAudio(c)), action: () => C.ops.detachAudio(c) },
         { label: 'Freeze frame here', icon: 'freeze', disabled: !(c.kind === 'video' && inside), action: () => C.ops.freeze(c) },
+        { label: 'Bring to front (top layer)', icon: 'layers', disabled: c.kind === 'audio', action: () => C.ops.bringToFront(sel.length > 1 && sel.some((x) => x.id === c.id) ? sel : [c]) },
         { label: 'Save to assets…', icon: 'bookmark', action: () => C.assets.saveClips(sel.length > 1 && sel.some((x) => x.id === c.id) ? sel : [c]) },
         { label: 'Track motion…', icon: 'track', disabled: c.kind !== 'video', action: () => { C.select([c.id]); C.emit('inspectTab', 'track'); } },
         { label: 'Detect beats → markers', icon: 'beat', disabled: !C.hasAudio(c), action: () => C.beats.detect(c, 4) },
@@ -833,16 +834,28 @@
     if (shift <= 0) return;
     C.act('Close gap', () => { for (const c of after) c.start -= shift; });
   };
+  // Titles, stickers & shapes must sit ABOVE everything visible at that time, or they'd be hidden behind the picture.
+  // Use the top-most free video track if nothing visual is above it in that time range; otherwise make a new top track.
+  C.overlayTrack = (a, b) => {
+    const vids = C.tracks().filter((x) => x.type === 'video'); // index 0 = top layer
+    const busyAbove = (i) => vids.slice(0, i).some((x) => C.clipsOn(x.id).some((k) => k.start < b && C.clipEnd(k) > a));
+    for (let i = 0; i < vids.length; i++) { const x = vids[i]; if (x.locked || x.hidden) continue; if (C.overlaps(x.id, a, b)) break; if (!busyAbove(i) && !C.clipsOn(x.id).some((k) => k.kind === 'video' || k.kind === 'image')) return x.id; break; }
+    const id = C.addTrack('video', 0); C.renumberTracks(); return id;
+  };
+  O.bringToFront = (list) => {
+    list = (list || C.selectedClips()).filter((c) => c.kind !== 'audio'); if (!list.length) return;
+    C.act('Bring to front', () => { const a = Math.min(...list.map((c) => c.start)), b = Math.max(...list.map((c) => C.clipEnd(c))); const id = C.overlayTrack(a, b); for (const c of list) c.trackId = id; });
+    C.toast('Moved to the top layer', 'ok', 1200);
+  };
   O.addText = (preset, t = C.UI.playhead, trackId = null) => {
     const text = Object.assign(C.defaultText(), preset && preset.text);
-    const c = C.makeClip({ kind: 'text', name: 'Text', start: C.snapTime(t), duration: 4, text, anim: Object.assign({ in: 'fade', out: 'fade', dur: 0.4 }, preset && preset.anim) });
+    const c = C.makeClip({ kind: 'text', name: 'Text', start: C.snapTime(t), duration: 4, text, anim: Object.assign({ in: 'none', out: 'none', dur: 0.4 }, preset && preset.anim, { in: 'none' }) }); // nothing plays at the start by default — add an entrance in the Animation tab
     if (preset && preset.t) Object.assign(c.t, preset.t);
     // text goes on the top-most free video track
     const vids = C.tracks().filter((x) => x.type === 'video');
     let tid = trackId && C.project.tracks[trackId] && C.project.tracks[trackId].type === 'video' && !C.overlaps(trackId, c.start, c.start + c.duration) ? trackId : null;
     if (!tid) {
-      tid = vids.find((x) => !x.locked && !C.overlaps(x.id, c.start, c.start + c.duration) && C.clipsOn(x.id).every((k) => k.kind === 'text'))?.id;
-      if (!tid) { tid = C.addTrack('video', 0); C.renumberTracks(); }
+      tid = C.overlayTrack(c.start, c.start + c.duration);
     }
     c.trackId = tid;
     C.project.clips[c.id] = c;
@@ -896,14 +909,14 @@
     });
   };
   O.addSticker = (emoji, t = C.UI.playhead, trackId = null) => {
-    const c = O.addText({ text: { content: emoji, size: 220, font: 'Segoe UI Emoji', bold: false, shadow: 0.25, strokeWidth: 0 }, anim: { in: 'pop', out: 'pop', dur: 0.35 } }, t, trackId);
+    const c = O.addText({ text: { content: emoji, size: 220, font: 'Segoe UI Emoji', bold: false, shadow: 0.25, strokeWidth: 0 }, anim: { in: 'none', out: 'none', dur: 0.35 } }, t, trackId);
     c.sticker = true; c.name = 'Sticker';
     return c;
   };
   O.addShape = (kind, t = C.UI.playhead, trackId = null) => {
-    const c = C.makeClip({ kind: 'shape', name: (C.geo.SHAPES.find((s) => s[0] === kind) || ['', 'Shape'])[1], start: C.snapTime(t), duration: 5, shape: C.defaultShape(kind), anim: { in: 'pop', out: 'fade', dur: 0.4 } });
-    c.trackId = C.findSpace('video', c.start, c.duration, trackId);
-    if (C.clipsOn(c.trackId).some((x) => x.kind === 'video')) { const top = C.tracks().filter((x) => x.type === 'video' && !C.overlaps(x.id, c.start, c.start + c.duration) && C.clipsOn(x.id).every((k) => k.kind !== 'video'))[0]; c.trackId = top ? top.id : (C.addTrack('video', 0), C.renumberTracks(), C.tracks()[0].id); }
+    const c = C.makeClip({ kind: 'shape', name: (C.geo.SHAPES.find((s) => s[0] === kind) || ['', 'Shape'])[1], start: C.snapTime(t), duration: 5, shape: C.defaultShape(kind), anim: { in: 'none', out: 'none', dur: 0.4 } });
+    c.trackId = trackId && C.project.tracks[trackId] && !C.overlaps(trackId, c.start, c.start + c.duration) ? trackId : C.overlayTrack(c.start, c.start + c.duration);
+    if (false) { const top = C.tracks().filter((x) => x.type === 'video' && !C.overlaps(x.id, c.start, c.start + c.duration) && C.clipsOn(x.id).every((k) => k.kind !== 'video'))[0]; c.trackId = top ? top.id : (C.addTrack('video', 0), C.renumberTracks(), C.tracks()[0].id); }
     C.project.clips[c.id] = c; return c;
   };
   O.addEffectClip = (effects, t = C.UI.playhead, trackId = null, name = 'Effect', kf = null) => {

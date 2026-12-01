@@ -9,6 +9,14 @@ A fast, clean multi-track video editor for Windows. It has a modern dark interfa
 3. Follow the setup wizard. It installs only for your user, so no admin rights are needed, and it adds Start Menu and desktop shortcuts.
 4. To uninstall, go to **Settings → Apps → Cutroom → Uninstall**.
 
+## What's new in 1.9.1
+
+- **Text is always visible and on top:**
+  - New text, stickers, and shapes always go on a layer **above** your video. Before, they could land on an empty track underneath it and be hidden behind the picture.
+  - New text has a dark **outline** and a stronger shadow, so it's readable on any footage.
+- **No automatic effects at the start:** new text, text styles, stickers, and shapes now **appear instantly**, with no pop or fade-in. Add an entrance yourself in the **Animation** tab whenever you want one.
+  - Right-click any clip → **Bring to front (top layer)** to rescue text that's hidden in an older project.
+
 ## What's new in 1.9
 
 - **🔊 Video sound comes in on its own audio layer:** when you add a video, its audio is placed on a separate audio track automatically. They're **linked**, so they still select, move, split, trim, and delete together. Right-click → **Unlink video & audio** to edit them separately. Turn this off in **Project → Editing** if you prefer.

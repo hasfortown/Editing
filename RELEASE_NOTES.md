@@ -1,7 +1,15 @@
 ## Download
-Click **Cutroom-Setup-1.9.0.exe** under *Assets* below, then run it. It updates your existing install.
+Click **Cutroom-Setup-1.9.1.exe** under *Assets* below, then run it. It updates your existing install.
 If Windows SmartScreen says "Windows protected your PC", click **More info → Run anyway**.
 **Collaborating?** Both people need 1.9 for the internet connection fixes.
+
+## What's new in 1.9.1
+
+- **Text is always visible and on top:**
+  - New text, stickers, and shapes always go on a layer **above** your video. Before, they could land on an empty track underneath it and be hidden behind the picture.
+  - New text has a dark **outline** and a stronger shadow, so it's readable on any footage.
+- **No automatic effects at the start:** new text, text styles, stickers, and shapes now **appear instantly**, with no pop or fade-in. Add an entrance yourself in the **Animation** tab whenever you want one.
+  - Right-click any clip → **Bring to front (top layer)** to rescue text that's hidden in an older project.
 
 ## What's new in 1.9
 

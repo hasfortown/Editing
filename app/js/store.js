@@ -13,7 +13,7 @@
   C.defaultFx = () => ({ brightness: 0, contrast: 0, saturation: 0, hue: 0, blur: 0, grayscale: 0, sepia: 0, vignette: 0, temperature: 0, invert: 0 });
   C.defaultText = () => ({
     content: 'Your text here', font: 'Segoe UI', size: 96, color: '#ffffff', bold: true, italic: false, align: 'center',
-    strokeColor: '#000000', strokeWidth: 0, shadow: 0.4, bg: '#000000', bgOpacity: 0, lineHeight: 1.15, letterSpacing: 0, uppercase: false,
+    strokeColor: '#000000', strokeWidth: 4, shadow: 0.6, bg: '#000000', bgOpacity: 0, lineHeight: 1.15, letterSpacing: 0, uppercase: false,
     ...(C.textFX ? C.deep(C.textFX.DEFAULTS) : {}),
   });
 
