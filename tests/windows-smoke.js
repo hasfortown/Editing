@@ -14,7 +14,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
 const T0 = Date.now(); const ts = () => ((Date.now() - T0) / 1000).toFixed(1).padStart(6) + 's';
 const check = (name, cond, info) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${ts()}  ${name}${info !== undefined ? '  ' + JSON.stringify(info) : ''}`); if (!cond) { failures++; if (diagHook) diagHook(name); } };
-let diagHook = null;
+let diagHook = null, wd = false, wdDumped = false;
 const note = (name, info) => console.log(`INFO  ${name}  ${JSON.stringify(info)}`);
 setTimeout(() => { console.log('FAIL  whole test timed out'); process.exit(1); }, 9 * 60 * 1000).unref();
 
@@ -33,6 +33,20 @@ async function launch(tag) {
   return { app, page, errors, lines, tag };
 }
 async function diag(x) {
+  const mainOk = await Promise.race([x.app.evaluate(() => 'main ok').catch((e) => 'main error ' + e.message), new Promise((r) => setTimeout(() => r('MAIN PROCESS NOT ANSWERING'), 5000))]);
+  console.log(`DIAG  [${x.tag}] ${mainOk}`);
+  const alive = await Promise.race([x.page.evaluate(() => 1).then(() => true), new Promise((r) => setTimeout(() => r(false), 4000))]);
+  if (!alive) {
+    // the page is stuck: pause its JavaScript and print where it is
+    try {
+      const cdp = await x.page.context().newCDPSession(x.page);
+      const got = new Promise((res) => cdp.on('Debugger.paused', (ev) => res(ev.callFrames.slice(0, 12).map((f) => `${f.functionName || '(anon)'} ${f.url.split('/').pop()}:${f.location.lineNumber + 1}:${f.location.columnNumber + 1}`))));
+      await cdp.send('Debugger.enable'); await cdp.send('Debugger.pause');
+      const frames = await Promise.race([got, new Promise((r) => setTimeout(() => r(['(no pause — page may be blocked outside JavaScript)']), 6000))]);
+      console.log(`DIAG  [${x.tag}] STUCK IN:\n    ` + frames.join('\n    '));
+      await cdp.send('Debugger.resume').catch(() => {}); await cdp.send('Debugger.disable').catch(() => {});
+    } catch (e) { console.log(`DIAG  [${x.tag}] CDP failed: ${e.message}`); }
+  }
   try {
     const d = await Promise.race([x.page.evaluate(() => ({ mode: C.collab.mode, reconnecting: C.collab.reconnecting, peers: C.collab.peers().map((p) => p.name), media: Object.values(C.project.media).map((m) => ({ name: m.name, kind: m.kind, path: C.mediaPath(m), st: (C.MR[m.id] || {}).status, err: (C.MR[m.id] || {}).error, prog: (C.MR[m.id] || {}).progress })) })), new Promise((r) => setTimeout(() => r('page not answering'), 5000))]);
     console.log(`DIAG  [${x.tag}] ${JSON.stringify(d)}`);
@@ -62,6 +76,8 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
     const info = await A.page.evaluate(() => C.collab.status().info);
     note('host addresses', info && info.addresses);
 
+    wd = true; wdDumped = false;
+    (async () => { while (wd) { await sleep(2000); for (const x of [A, B]) { const ok = await Promise.race([x.page.evaluate(() => 1).then(() => true).catch(() => false), new Promise((r) => setTimeout(() => r(false), 3000))]); if (!ok && !wdDumped) { wdDumped = true; console.log(`WATCHDOG  ${ts()}  [${x.tag}] page stopped answering`); await diag(x); } } } })();
     // ---- guest joins by typing an IP address (same name as the host -> renamed) ----
     await B.page.evaluate(() => { C.collabUI.joinAddress('127.0.0.1', 0, { knownName: 'Alex' }); });
     const joined = await waitFor(B.page, () => C.collab.mode === 'guest', null, 60000);
@@ -138,10 +154,11 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
         check('firewall rule command works and is detected', again.allowed === true, again);
       }
     }
+    wd = false;
     const errs = [...A.errors, ...B.errors];
     check('no errors in either window', errs.length === 0, errs.slice(0, 5));
   } catch (e) { check('test ran to the end', false, e.message); }
-  await A.app.close().catch(() => {}); await B.app.close().catch(() => {});
+  wd = false; await A.app.close().catch(() => {}); await B.app.close().catch(() => {});
   console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
   process.exit(failures ? 1 : 0);
 })();
