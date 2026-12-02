@@ -22,8 +22,12 @@ If Windows SmartScreen says "Windows protected your PC", click **More info → R
 - **⌨️ Typing is never interrupted:** fixed text boxes kicking you out after a letter or a short pause.
   - The Animate, Photo, and Video panels keep your cursor in place while they update, even while someone else edits in a live session.
   - Right after you create text (Animate or Photo text tool, or **T** in the video editor), whatever you type goes into the text, not to tool shortcuts.
+- **🔋 Much lighter on your computer:** fixed Cutroom keeping the graphics card busy while idle, which made sessions laggy and could freeze slower PCs.
+  - An idle editor and an idle live session now use almost nothing.
+  - Joining a session from the home screen now takes you straight into the editor; before, the home screen kept running behind it.
+  - The home screen's animated background rests when you're not using it.
 - **📂 Your previous files:** the home screen lists all your recent projects, up to 40, with **All / Video / Photo / Animate** filters and a count for each.
-- **🧪 Tested on Windows before every release:** a test now runs on a real Windows machine before each installer is published. It runs two copies of Cutroom side by side and checks hosting, joining by IP, the join code lock, syncing both ways, chat, reconnecting, media download, multi-track audio, and the firewall permission.
+- **🧪 Tested on Windows before every release:** no installer is published unless this passes. a test now runs on a real Windows machine before each installer is published. It runs two copies of Cutroom side by side and checks hosting, joining by IP, the join code lock, syncing both ways, chat, reconnecting, media download, multi-track audio, and the firewall permission.
 
 ## What's new in 1.13
 
