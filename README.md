@@ -9,6 +9,23 @@ A fast, clean multi-track video editor for Windows. It has a modern dark interfa
 3. Follow the setup wizard. It installs only for your user, so no admin rights are needed, and it adds Start Menu and desktop shortcuts.
 4. To uninstall, go to **Settings → Apps → Cutroom → Uninstall**.
 
+## What's new in 1.12
+
+- **🎨 Copy & paste style:** press **Ctrl+Alt+C** on a clip, select other clips, then press **Ctrl+Alt+V**. A checklist lets you choose what to copy:
+  - effects, colour & filters, animation, masks, crop
+  - layer styles, blend mode, position & size
+  - warp & motion blur, puppet pins, text style, volume & voice
+
+  Ctrl+Alt+Shift+V pastes everything except position. It's also in the right-click menus and the Edit menu.
+- **🖱️ Right-click in the Player:** right-click a clip for **Fit to frame, Fill frame, Centre, Reset position & size, Crop, Add mask, Puppet pins, Flip, Copy/Paste style, Bring to front, Duplicate,** and **Delete**. Right-click empty space to **add text right there**, paste, or save the frame as a PNG.
+- **⌨️ Arrow keys move clips on the player:** hover over the Player and press the arrow keys to move the selected clip 1px at a time, or 10px with Shift. Away from the Player, the arrows still step frames as before.
+- **⤢ F = fit to frame, Shift+F = fill frame.** Crops are taken into account.
+- **↔️ Scrub any setting:** drag a slider's **name** left or right to change it, like After Effects. Hold Shift for faster, Alt for finer.
+- **🧮 Maths in number boxes:** type `1920/2`, `50+25`, or `*2` (doubles the current value).
+- **↶ Undo history:** press **H**, or use **Edit → Undo history**, to see your recent steps and jump back or forward several steps at once.
+- **🖐 Middle-mouse drag** pans the timeline.
+- The shortcuts list (**?**) and the command palette (**Ctrl+K**) include all of the above.
+
 ## What's new in 1.11
 
 - **✂️ Crop anything:** select a clip, then press **Crop on player** (in the Image/Video tab) or right-click it → **Crop…**.

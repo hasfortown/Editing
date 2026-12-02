@@ -30,7 +30,7 @@
     } catch (e) { console.warn('Autosave restore failed', e); C.newProject(); }
     try { const ts = JSON.parse(localStorage.getItem('cutroom.tlh') || 'null'); if (ts) document.documentElement.style.setProperty('--tl-h', ts + 'px'); } catch (_) {}
 
-    C.engine.init(); C.tl.init(); C.preview.init(); C.inspector.init(); C.library.init(); await C.home.init(); C.penMask.init(); C.puppet.init(); C.easy.init(); C.crop.init(); C.tracker.init(); C.assets.init(); C.cutting.init();
+    C.engine.init(); C.tl.init(); C.preview.init(); C.inspector.init(); C.library.init(); await C.home.init(); C.penMask.init(); C.puppet.init(); C.easy.init(); C.crop.init(); C.qol.init(); C.tracker.init(); C.assets.init(); C.cutting.init();
     C.$$('#modeSwitch button').forEach((b) => (b.onclick = () => C.setMode(b.dataset.m)));
     wireTopbar(); wireTransport(); wireTimelineToolbar(); wireKeys(); wireDrop(); wireResizer(); wireMenus();
     A.afterLoad();
@@ -325,11 +325,14 @@
       edit: () => [
         { label: 'Undo', icon: 'undo', key: 'Ctrl+Z', disabled: !C.history.undo.length, action: C.undo },
         { label: 'Redo', icon: 'redo', key: 'Ctrl+Y', disabled: !C.history.redo.length, action: C.redo },
+        { label: 'Undo history…', icon: 'undo', key: 'H', disabled: !C.history.undo.length && !C.history.redo.length, action: () => setTimeout(() => C.qol.history(), 0) },
         '-',
         { label: 'Cut', icon: 'blade', key: 'Ctrl+X', disabled: !C.selection.size, action: C.ops.cut },
         { label: 'Copy', icon: 'copy', key: 'Ctrl+C', disabled: !C.selection.size, action: C.ops.copy },
         { label: 'Paste', icon: 'copy', key: 'Ctrl+V', disabled: !C.ops.clipboard, action: C.ops.paste },
         { label: 'Duplicate', icon: 'copy', key: 'Ctrl+D', disabled: !C.selection.size, action: C.ops.duplicate },
+        { label: 'Copy style', icon: 'copy', key: 'Ctrl+Alt+C', disabled: C.selection.size !== 1, action: () => C.qol.copyStyle() },
+        { label: 'Paste style…', icon: 'copy', key: 'Ctrl+Alt+V', disabled: !C.qol.style || !C.selection.size, action: () => C.qol.pasteDialog() },
         { label: 'Delete', icon: 'trash', key: 'Del', disabled: !C.selection.size, action: () => C.ops.deleteSelected(false) },
         { label: 'Ripple delete', icon: 'ripple', key: 'Shift+Del', disabled: !C.selection.size, action: () => C.ops.deleteSelected(true) },
         '-',
@@ -392,9 +395,9 @@
   A.showShortcuts = () => {
     const groups = [
       ['Playback', [['Play / pause', 'Space'], ['Shuttle', 'J / K / L'], ['Frame step', '← / →'], ['Jump 1 second', 'Shift + ← / →'], ['Previous / next edit', '↑ / ↓'], ['Start / end', 'Home / End'], ['In / out point', 'I / O'], ['Clear in/out', 'Alt + X']]],
-      ['Editing', [['Split at playhead', 'S  or  Ctrl + B'], ['Blade / select tool', 'B / V'], ['Delete / ripple delete', 'Del / Shift + Del'], ['Copy / cut / paste', 'Ctrl + C / X / V'], ['Duplicate', 'Ctrl + D'], ['Duplicate by dragging', 'Alt + drag'], ['Nudge clip', 'Alt + ← / →'], ['Add text', 'T'], ['Add marker', 'M'], ['Record voiceover', 'R'], ['Undo / redo', 'Ctrl + Z / Ctrl + Y']]],
+      ['Editing', [['Split at playhead', 'S  or  Ctrl + B'], ['Blade / select tool', 'B / V'], ['Delete / ripple delete', 'Del / Shift + Del'], ['Copy / cut / paste', 'Ctrl + C / X / V'], ['Duplicate', 'Ctrl + D'], ['Duplicate by dragging', 'Alt + drag'], ['Nudge clip', 'Alt + ← / →'], ['Move clip on the player', 'Arrows while hovering the player (Shift = 10px)'], ['Copy / paste style', 'Ctrl + Alt + C / V'], ['Fit / fill frame', 'F / Shift + F'], ['Undo history', 'H'], ['Add text', 'T'], ['Add marker', 'M'], ['Record voiceover', 'R'], ['Undo / redo', 'Ctrl + Z / Ctrl + Y']]],
       ['Selecting', [['Select / add to selection', 'Click / Ctrl + click'], ['Select a range of clips', 'Shift + click'], ['Box select', 'Drag on empty track'], ['Next / previous clip', 'Tab / Shift + Tab'], ['Select all / none', 'Ctrl + A / Ctrl + Shift + A'], ['Group / ungroup', 'Ctrl + G / Ctrl + Shift + G'], ['Rename', 'F2']]],
-      ['App', [['Command palette', 'Ctrl + K'], ['Import / Save / Open', 'Ctrl + I / S / O'], ['Export', 'Ctrl + E'], ['Zoom timeline', 'Ctrl + wheel, + / −'], ['Fit timeline', 'Shift + Z'], ['Snapping', 'N'], ['This list', '?']]],
+      ['App', [['Command palette', 'Ctrl + K'], ['Import / Save / Open', 'Ctrl + I / S / O'], ['Export', 'Ctrl + E'], ['Zoom timeline', 'Ctrl + wheel, + / −'], ['Fit timeline', 'Shift + Z'], ['Snapping', 'N'], ['Pan timeline', 'Middle-mouse drag'], ['Scrub a setting', 'Drag its name left / right'], ['Maths in number boxes', 'e.g. 1920/2 or *2'], ['This list', '?']]],
     ];
     C.modal(`<div class="modal-head"><h2>Keyboard shortcuts</h2><button class="icon-btn" data-close>${C.icon('x')}</button></div><div class="modal-body"><div class="sc-grid">${groups.map(([g, list]) => `<div><h4 class="pk-cat">${g}</h4><div class="shortcut-list">${list.map(([a, k]) => `<span>${a}</span><span class="kbd">${k}</span>`).join('')}</div></div>`).join('')}</div></div>`, { cls: 'wide' });
   };

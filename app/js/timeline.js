@@ -660,6 +660,8 @@
         '-',
         { label: 'Detach audio', icon: 'detach', disabled: !(c.kind === 'video' && C.hasAudio(c)), action: () => C.ops.detachAudio(c) },
         { label: 'Freeze frame here', icon: 'freeze', disabled: !(c.kind === 'video' && inside), action: () => C.ops.freeze(c) },
+        { label: 'Copy style', icon: 'copy', key: 'Ctrl+Alt+C', action: () => C.qol.copyStyle(c) },
+        { label: 'Paste style…', icon: 'copy', key: 'Ctrl+Alt+V', disabled: !C.qol.style || C.qol.style.id === c.id, action: () => { if (!C.selection.has(c.id)) C.select([c.id]); C.qol.pasteDialog(); } },
         { label: 'Crop…', icon: 'crop', disabled: c.kind === 'audio' || c.kind === 'effect' || c.kind === 'color', action: () => { C.select([c.id]); C.crop.start(c); } },
         { label: 'Bring to front (top layer)', icon: 'layers', disabled: c.kind === 'audio', action: () => C.ops.bringToFront(sel.length > 1 && sel.some((x) => x.id === c.id) ? sel : [c]) },
         { label: 'Save to assets…', icon: 'bookmark', action: () => C.assets.saveClips(sel.length > 1 && sel.some((x) => x.id === c.id) ? sel : [c]) },
