@@ -20,9 +20,9 @@ setTimeout(() => { console.log('FAIL  whole test timed out'); process.exit(1); }
 
 async function launch(tag) {
   const ud = path.join(tmp, tag); fs.mkdirSync(ud, { recursive: true });
-  const app = await _electron.launch({ executablePath: ELECTRON, args: [ROOT], env: { ...process.env, CUTROOM_USER_DATA: ud, CUTROOM_MAXIMIZE: '0' }, timeout: 90000 });
+  const app = await _electron.launch({ executablePath: ELECTRON, args: [ROOT], env: { ...process.env, CUTROOM_USER_DATA: ud, CUTROOM_MAXIMIZE: '0', CUTROOM_DEBUG: '1' }, timeout: 90000 });
   const proc = app.process(); const lines = [];
-  for (const st of [proc.stdout, proc.stderr]) st && st.on('data', (d) => { for (const l of String(d).split(/\r?\n/)) if (l.trim()) { lines.push(`[${tag} main ${ts()}] ${l}`); if (lines.length > 400) lines.shift(); } });
+  for (const st of [proc.stdout, proc.stderr]) st && st.on('data', (d) => { for (const l of String(d).split(/\r?\n/)) if (l.trim()) { if (/\[debug\]/.test(l)) console.log(`      [${tag} main ${ts()}] ${l}`); lines.push(`[${tag} main ${ts()}] ${l}`); if (lines.length > 400) lines.shift(); } });
   const page = await app.firstWindow(); const errors = [];
   page.on('console', (m) => { lines.push(`[${tag} page ${ts()}] ${m.type()}: ${m.text()}`); if (lines.length > 400) lines.shift(); });
   page.on('pageerror', (e) => errors.push(`[${tag}] ${e.message}`));

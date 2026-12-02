@@ -124,6 +124,14 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
 }
 
+// test-run diagnostics: report any time the main process stalls, and which calls were running
+if (process.env.CUTROOM_DEBUG) {
+  const inflight = new Map(); let seq = 0; const orig = ipcMain.handle.bind(ipcMain);
+  ipcMain.handle = (ch, fn) => orig(ch, async (...a) => { const id = ++seq; inflight.set(id, { ch, t: Date.now() }); try { return await fn(...a); } finally { const x = inflight.get(id); inflight.delete(id); const d = Date.now() - x.t; if (d > 3000) console.log(`[debug] ipc ${ch} took ${d}ms`); } });
+  let last = Date.now();
+  setInterval(() => { const now = Date.now(), lag = now - last - 250; last = now; if (lag > 500) console.log(`[debug] main process stalled ${lag}ms; running: ${[...inflight.values()].map((x) => `${x.ch}(${now - x.t}ms)`).join(', ') || 'none'}`); }, 250).unref();
+  module.exports.__debugInflight = inflight;
+}
 // separate profile folders (used by the Windows test run to start two copies side by side)
 if (process.env.CUTROOM_USER_DATA) app.setPath('userData', process.env.CUTROOM_USER_DATA);
 const gotLock = app.requestSingleInstanceLock();
