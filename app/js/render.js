@@ -346,7 +346,8 @@
     const tt = c.t, g3 = o.g3 || null;
     const has3d = !!(tt.rx || tt.ry || tt.z || g3);
     const warp = C.geo.warpActive(c.warp) ? c.warp : null;
-    const geom = has3d || !!warp;
+    const pup = C.puppet && C.puppet.active(c) ? c.puppet : null;
+    const geom = has3d || !!warp || !!pup;
     const needContent = geom || masks.length > 0 || !!shape;
     const layered = (!!fxs && (C.fx.hasLayer(fxs) || comp !== 'none')) || !!styles;
     const blend = c.blend || 'source-over';
@@ -396,13 +397,15 @@
       } else {
         const d = (tt.persp ?? 1) * 1.6 * Math.max(W, H);
         const w2 = sz.w * sc, h2 = sz.h * sc;
-        const wf = warp ? C.geo.warpFn(warp, w2, h2, local) : (u, v) => [(u - 0.5) * w2, (v - 0.5) * h2, 0];
+        const wf0 = warp ? C.geo.warpFn(warp, w2, h2, local) : (u, v) => [(u - 0.5) * w2, (v - 0.5) * h2, 0];
+        const pm = pup ? C.puppet.mapper(pup, w2, h2) : null;
+        const wf = pm ? (u, v) => { const q = pm(u, v); return wf0(q[0], q[1]); } : wf0;
         const rx = (tt.rx || 0) + ((g3 && g3.rx) || 0), ry = (tt.ry || 0) + ((g3 && g3.ry) || 0);
         const tz = (tt.z || 0) * k * 10 + ((g3 && g3.tz) || 0), tx = (g3 && g3.tx) || 0, ty = (g3 && g3.ty) || 0;
         const map = (u, v) => { let p = wf(u, v); p = [p[0] * fx, p[1] * fy, p[2]]; p = C.geo.rot3(p, rx, ry, rot); p[0] += tx; p[1] += ty; p[2] += tz; return C.geo.project(p, cx, cy, d); };
         const dense = warp && /wrap|sphere|fisheye|twist|arc/.test(warp.mode);
         const cull = warp && (warp.mode === 'wrap' || warp.mode === 'sphere') ? (fx * fy > 0 ? 1 : -1) : 0;
-        C.geo.drawMesh(g, cc, cw, ch, dense ? 28 : warp ? 18 : 10, dense ? 18 : warp ? 12 : 10, map, { cull });
+        C.geo.drawMesh(g, cc, cw, ch, pup ? 26 : dense ? 28 : warp ? 18 : 10, pup ? 26 : dense ? 18 : warp ? 12 : 10, map, { cull });
       }
     }
     g.restore();

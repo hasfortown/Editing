@@ -62,6 +62,7 @@
     if (c.warp) o.warp = Object.assign({}, c.warp);
     if (c.shape) o.shape = Object.assign({}, c.shape);
     if (c.masks) o.masks = c.masks.map((m) => Object.assign({}, m));
+    if (c.puppet) { const pins = {}; for (const k in c.puppet.pins || {}) pins[k] = Object.assign({}, c.puppet.pins[k]); o.puppet = Object.assign({}, c.puppet, { pins }); }
     if (c.effects) o.effects = c.effects.map((e) => Object.assign({}, e, { p: Object.assign({}, e.p) }));
     for (const path in c.kf) if (c.kf[path] && c.kf[path].length) KF.set(o, path, KF.value(c, path, local));
     return o;

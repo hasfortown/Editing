@@ -104,7 +104,22 @@
     const r = wrap.getBoundingClientRect(); const { W, H } = dims();
     return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
   }
+  // everything under the pointer, top layer first
+  function hitAll(e) {
+    const out = []; const p = toProject(e); const { W, H } = dims(); const t = C.UI.playhead;
+    for (const tr of C.tracks()) {
+      if (tr.type !== 'video' || tr.hidden || tr.locked) continue;
+      const st = C.trackStateAt(tr, t); if (!st) continue; const c = st.b; if (c.kind === 'effect') continue;
+      const b = C.clipBox(scratch, evalAt(c), W, H); const a = -b.rot * Math.PI / 180; const dx = p.x - b.cx, dy = p.y - b.cy;
+      const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
+      if (Math.abs(lx) <= b.w / 2 + 4 && Math.abs(ly) <= b.h / 2 + 4) out.push(c);
+    }
+    return out;
+  }
+  Pv.hitAll = hitAll; Pv.toProject = (e) => toProject(e);
   function hit(e) {
+    // Alt+click picks the next clip underneath the selected one (for stacked layers)
+    if (e.altKey) { const all = hitAll(e); if (!all.length) return null; const i = all.findIndex((c) => C.selection.has(c.id)); return all[(i + 1) % all.length]; }
     const p = toProject(e); const { W, H } = dims(); const t = C.UI.playhead;
     for (const tr of C.tracks()) {
       if (tr.type !== 'video' || tr.hidden || tr.locked) continue;

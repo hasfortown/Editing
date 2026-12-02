@@ -159,6 +159,7 @@
       effect: [['effects', 'Effects'], ['color', 'Color grade'], ['motion', 'Keyframes'], ['video', 'Layer']],
     }[c.kind];
     if (c.kind !== 'audio' && c.kind !== 'effect') tabs.splice(1, 0, ['effects', 'Effects']);
+    if (C.puppet && c.kind !== 'audio' && c.kind !== 'effect') tabs.splice(tabs.findIndex((t) => t[0] === 'anim'), 0, ['puppet', 'Puppet']);
     if (c.kind === 'video' && !C.hasAudio(c)) tabs.splice(tabs.findIndex((t) => t[0] === 'audio'), 1);
     if (!tab || !tabs.some((t) => t[0] === tab)) tab = tabs[0][0];
     curClip = c;
@@ -176,7 +177,7 @@
     tabs.forEach(([id, l]) => { const b = C.h(`<button class="tab ${id === tab ? 'active' : ''}">${l}</button>`); b.onclick = () => { tab = id; I.render(true); }; tb.appendChild(b); });
     root.appendChild(head);
     const body = C.h('<div class="insp-body"></div>'); root.appendChild(body);
-    ({ video: tabTransform, adjust: tabAdjust, color: tabColor, motion: tabMotion, anim: tabAnim, audio: tabAudio, speed: tabSpeed, transition: tabTransition, text: tabText, effects: tabEffects, mask: tabMask, style: tabStyle, shape: tabShape, track: (b, cl) => C.tracker.tab(b, cl, { section, slider, seg, sw }) })[tab](body, c);
+    ({ video: tabTransform, adjust: tabAdjust, color: tabColor, motion: tabMotion, anim: tabAnim, audio: tabAudio, speed: tabSpeed, transition: tabTransition, text: tabText, effects: tabEffects, mask: tabMask, style: tabStyle, shape: tabShape, track: (b, cl) => C.tracker.tab(b, cl, { section, slider, seg, sw }), puppet: (b, cl) => C.puppet.tab(b, cl, { section, slider, seg, sw }) })[tab](body, c);
     if (sameSel) root.scrollTop = prevScroll;
     C.emit('inspectorRendered');
   };
@@ -278,12 +279,12 @@
     const add = section(body, 'Add a mask');
     const grid = C.h('<div class="mask-types"></div>');
     C.MASK_TYPES.forEach(([t, l]) => {
-      const b = C.h(`<button class="mask-type" title="${l}"><span class="mt-ico mt-${t}"></span><small>${l}</small></button>`);
-      b.onclick = () => { if (t === 'path') { C.penMask.start(c); return; } C.begin(); c.masks = c.masks || []; const m = { id: C.uid('m_'), type: t, x: 0, y: 0, w: t === 'mirror' ? 1 : 0.55, h: t === 'mirror' ? 0.35 : 0.55, rot: 0, feather: t === 'linear' || t === 'mirror' ? 15 : 8, round: t === 'rect' ? 0 : 0, invert: false, mode: 'add', on: true }; c.masks.push(m); C.UI.focusMask = { clip: c.id, mask: m.id }; commit('Add mask'); I.render(true); C.preview.update(); };
+      const b = C.h(`<button class="mask-type ${C.easy && C.easy.maskArmed() && C.easy.maskArmed().type === t ? 'armed' : ''}" data-t="${t}" title="${l}"><span class="mt-ico mt-${t}"></span><small>${l}</small></button>`);
+      b.onclick = () => { if (t === 'path') { C.penMask.start(c); return; } if (C.easy) { C.easy.armMask(c, t); return; } C.begin(); c.masks = c.masks || []; const m = { id: C.uid('m_'), type: t, x: 0, y: 0, w: t === 'mirror' ? 1 : 0.55, h: t === 'mirror' ? 0.35 : 0.55, rot: 0, feather: t === 'linear' || t === 'mirror' ? 15 : 8, round: t === 'rect' ? 0 : 0, invert: false, mode: 'add', on: true }; c.masks.push(m); C.UI.focusMask = { clip: c.id, mask: m.id }; commit('Add mask'); I.render(true); C.preview.update(); };
       grid.appendChild(b);
     });
     add.appendChild(grid);
-    add.appendChild(C.h('<p class="hint" style="margin-top:8px">Masks hide parts of the clip. Drag the pink outline on the player to move, resize and rotate. Every setting can be keyframed (◆) to animate reveals.</p>'));
+    add.appendChild(C.h('<p class="hint" style="margin-top:8px">Pick a shape, then <b>drag on the clip in the player</b> to draw it (or just click for a centred one). Masks hide parts of the clip. Drag the pink outline on the player to move, resize and rotate. Every setting can be keyframed (◆) to animate reveals.</p>'));
     (c.masks || []).forEach((m, i) => {
       const card = C.h(`<div class="fx-card ${C.UI.focusMask && C.UI.focusMask.mask === m.id ? 'focused' : ''} ${m.on === false ? 'off' : ''}"><div class="fx-head"><label class="switch"><input type="checkbox" ${m.on !== false ? 'checked' : ''}><span></span></label><b>Mask ${i + 1} · ${(C.MASK_TYPES.find((x) => x[0] === m.type) || ['', m.type])[1]}</b><span style="flex:1"></span><button class="icon-btn" data-a="edit" data-tip="Edit on canvas">${C.icon('fit')}</button><button class="icon-btn" data-a="del" data-tip="Delete mask">${C.icon('x')}</button></div><div class="fx-body"></div></div>`);
       card.querySelector('input').onchange = (e) => { C.begin(); m.on = e.target.checked; commit('Toggle mask'); };

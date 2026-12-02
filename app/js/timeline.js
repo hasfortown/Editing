@@ -19,10 +19,11 @@
     scroll.addEventListener('wheel', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) {
         e.preventDefault();
-        const t = T.timeAt(e.clientX);
-        const before = e.clientX - scroll.getBoundingClientRect().left;
-        T.setZoom(C.UI.pps * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
-        scroll.scrollLeft = HEAD + t * C.UI.pps - before;
+        // eased zoom around the pointer
+        const z = (T._z = T._z || { target: C.UI.pps });
+        z.t = T.timeAt(e.clientX); z.before = e.clientX - scroll.getBoundingClientRect().left;
+        z.target = C.clamp(z.target * Math.pow(1.0018, -Math.max(-120, Math.min(120, e.deltaY)) * 1.4), 2, 600);
+        if (!z.raf) { const step = () => { const d = z.target / C.UI.pps; const nx = Math.abs(d - 1) < 0.004 ? z.target : C.UI.pps * Math.pow(d, 0.35); T.setZoom(nx); scroll.scrollLeft = HEAD + z.t * C.UI.pps - z.before; z.raf = nx === z.target ? 0 : requestAnimationFrame(step); }; z.raf = requestAnimationFrame(step); }
       }
     }, { passive: false });
 
@@ -47,8 +48,12 @@
       e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
       C.$$('.track.drop-target').forEach((x) => x.classList.remove('drop-target'));
       const row = e.target.closest('.track'); if (row) row.classList.add('drop-target');
+      // effects, transitions & filters land on a clip - light up the one under the pointer
+      const onClip = ['application/x-cutroom-effect', 'application/x-cutroom-transition', 'application/x-cutroom-filter'].some((t) => e.dataTransfer.types.includes(t));
+      const ce = onClip ? e.target.closest('.clip') : null;
+      C.$$('.clip.drop-clip').forEach((x) => { if (x !== ce) x.classList.remove('drop-clip'); }); if (ce) ce.classList.add('drop-clip');
     });
-    tracksEl.addEventListener('dragleave', (e) => { if (!tracksEl.contains(e.relatedTarget)) C.$$('.track.drop-target').forEach((x) => x.classList.remove('drop-target')); });
+    tracksEl.addEventListener('dragleave', (e) => { if (!tracksEl.contains(e.relatedTarget)) { C.$$('.track.drop-target').forEach((x) => x.classList.remove('drop-target')); C.$$('.clip.drop-clip').forEach((x) => x.classList.remove('drop-clip')); } });
     tracksEl.addEventListener('drop', onLibraryDrop);
 
     C.on('change', () => T.render());
@@ -60,6 +65,7 @@
   };
 
   T.setZoom = (pps, fromSlider = false) => {
+    if (T._z && !T._z.raf) T._z.target = C.clamp(pps, 2, 600);
     const center = T.timeAt(scroll.getBoundingClientRect().left + HEAD + (scroll.clientWidth - HEAD) / 2);
     C.UI.pps = C.clamp(pps, 2, 600);
     if (!fromSlider) { const zr = C.$('#tlZoom'); zr.value = sliderFromPps(C.UI.pps); C.setRangeFill(zr); }
@@ -75,7 +81,7 @@
   T.follow = () => {
     const x = HEAD + C.UI.playhead * C.UI.pps;
     const l = scroll.scrollLeft + HEAD, r = scroll.scrollLeft + scroll.clientWidth - 40;
-    if (x > r || x < l) scroll.scrollLeft = x - HEAD - 40;
+    if (x > r || x < l) { const to = Math.max(0, x - HEAD - 40); if (C.UI.playing && x > r && x < r + 400) scroll.scrollTo({ left: to, behavior: 'smooth' }); else scroll.scrollLeft = to; }
   };
 
   // ---------- render ----------
@@ -594,8 +600,9 @@
 
   function onLibraryDrop(e) {
     e.preventDefault();
-    C.$$('.track.drop-target').forEach((x) => x.classList.remove('drop-target'));
+    C.$$('.track.drop-target').forEach((x) => x.classList.remove('drop-target')); C.$$('.clip.drop-clip').forEach((x) => x.classList.remove('drop-clip'));
     const row = e.target.closest('.track');
+    const trackId = row ? row.dataset.track : null; // (was declared after its first use, which broke dropping effects)
     const t = C.snapTime(T.timeAt(e.clientX));
     const mid = e.dataTransfer.getData('application/x-cutroom-media');
     const txt = e.dataTransfer.getData('application/x-cutroom-text');
@@ -611,7 +618,6 @@
       return;
     }
     if (sticker) { C.act('Add sticker', () => { const c = C.ops.addSticker(sticker, t, trackId); C.select([c.id]); }); return; }
-    const trackId = row ? row.dataset.track : null;
     if (mid) {
       const ids = mid.split(',');
       C.act('Add to timeline', () => { let at = t; for (const id of ids) { const c = C.addMediaClip(id, at, trackId); if (c) { at = C.clipEnd(c); C.select([c.id]); } } });

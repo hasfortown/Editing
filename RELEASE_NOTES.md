@@ -1,7 +1,37 @@
 ## Download
-Click **Cutroom-Setup-1.9.1.exe** under *Assets* below, then run it. It updates your existing install.
+Click **Cutroom-Setup-1.10.0.exe** under *Assets* below, then run it. It updates your existing install.
 If Windows SmartScreen says "Windows protected your PC", click **More info → Run anyway**.
 **Collaborating?** Both people need 1.9 for the internet connection fixes.
+
+## What's new in 1.10
+
+- **🎯 Drag & drop effects that just work:**
+  - Dragging an effect onto a clip in the timeline works again. The clip under your pointer lights up so you can see where it will land.
+  - You can also drop effects, transitions, and filters **straight onto a clip in the Player**. Stickers and text land exactly where you drop them.
+- **👆 Easier selecting:**
+  - Hover over the Player to see an outline and the name of the clip you'd pick.
+  - **Alt+click** picks the layer underneath, for stacked clips.
+- **⬭ Draw masks by dragging:** in the **Mask** tab, pick a shape, then **drag on the clip in the Player** to draw it. Click instead of dragging for a centred mask. Hold Shift for a perfect circle or square, and press Esc to cancel.
+- **📌 Puppet tool (like After Effects' Puppet pin):** open the new **Puppet** tab on any image, video, text, or shape.
+  - **Click** the clip in the Player to add pins.
+  - **Drag** a pin to bend the picture naturally while the other pins hold still.
+  - Moving a pin later in the clip **keyframes it automatically**, so it animates. Alt+drag moves a pin without bending, and double-click deletes it.
+  - A **Stiffness** slider controls how the bend spreads.
+- **🦴 Rig presets for images:** put a picture into a ready-made rig in one click:
+  - **Person** (wave, walk, dance, idle)
+  - **Waving arm**
+  - **Head** (nod, bob, tilt)
+  - **Tail wag**
+  - **Flag / cloth**
+  - **Breathing**
+  - **Squash & stretch**
+  - **Sway** (plants, hair, trees)
+
+  The rig places named pins and animates them. Drag the pins to fit your image, then change the motion, **Speed**, and **Strength**. Your pin positions are kept.
+- **✨ Smoother everything:**
+  - Ctrl+scroll zooms the timeline smoothly around your pointer.
+  - The timeline glides along with the playhead during playback.
+  - Softer hover and press animations throughout.
 
 ## What's new in 1.9.1
 
