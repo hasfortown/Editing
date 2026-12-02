@@ -56,7 +56,8 @@
     tracksEl.addEventListener('dragleave', (e) => { if (!tracksEl.contains(e.relatedTarget)) { C.$$('.track.drop-target').forEach((x) => x.classList.remove('drop-target')); C.$$('.clip.drop-clip').forEach((x) => x.classList.remove('drop-clip')); } });
     tracksEl.addEventListener('drop', onLibraryDrop);
 
-    C.on('change', () => T.render());
+    let liveT = 0;
+    C.on('change', (i) => { if (i && i.source === 'live') { if (!liveT) liveT = setTimeout(() => { liveT = 0; T.render(); }, 180); return; } clearTimeout(liveT); liveT = 0; T.render(); });
     C.on('select', () => T.paintSelection());
     C.on('time', () => { T.updatePlayhead(); if (C.UI.playing) T.follow(); });
     C.on('waveform', () => T.render());
@@ -659,6 +660,7 @@
         '-',
         { label: 'Detach audio', icon: 'detach', disabled: !(c.kind === 'video' && C.hasAudio(c)), action: () => C.ops.detachAudio(c) },
         { label: 'Freeze frame here', icon: 'freeze', disabled: !(c.kind === 'video' && inside), action: () => C.ops.freeze(c) },
+        { label: 'Crop…', icon: 'crop', disabled: c.kind === 'audio' || c.kind === 'effect' || c.kind === 'color', action: () => { C.select([c.id]); C.crop.start(c); } },
         { label: 'Bring to front (top layer)', icon: 'layers', disabled: c.kind === 'audio', action: () => C.ops.bringToFront(sel.length > 1 && sel.some((x) => x.id === c.id) ? sel : [c]) },
         { label: 'Save to assets…', icon: 'bookmark', action: () => C.assets.saveClips(sel.length > 1 && sel.some((x) => x.id === c.id) ? sel : [c]) },
         { label: 'Track motion…', icon: 'track', disabled: c.kind !== 'video', action: () => { C.select([c.id]); C.emit('inspectTab', 'track'); } },

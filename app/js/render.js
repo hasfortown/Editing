@@ -23,7 +23,11 @@
     { id: 'door', name: '3D door', anim: 'tr-door' },
     { id: 'swing', name: '3D swing in', anim: 'tr-swing' },
   ];
+  // full slides from / to any side of the frame ("sl-<side>")
+  C.SLIDE_SIDES = [['tl', '↖', -1, -1], ['t', '↑', 0, -1], ['tr', '↗', 1, -1], ['l', '←', -1, 0], [null, '', 0, 0], ['r', '→', 1, 0], ['bl', '↙', -1, 1], ['b', '↓', 0, 1], ['br', '↘', 1, 1]];
+  const SIDE_NAME = { l: 'left', r: 'right', t: 'top', b: 'bottom', tl: 'top-left', tr: 'top-right', bl: 'bottom-left', br: 'bottom-right' };
   C.ANIMS_IN = [['none', 'None'], ['fade', 'Fade'], ['pop', 'Pop'], ['slideUp', 'Rise'], ['slideDown', 'Drop'], ['slideLeft', 'From right'], ['slideRight', 'From left'], ['zoomIn', 'Zoom in'], ['zoomOut', 'Zoom out'], ['spin', 'Spin'], ['blur', 'Focus'], ['typewriter', 'Typewriter']];
+  for (const [sd] of C.SLIDE_SIDES) if (sd) C.ANIMS_IN.push(['sl-' + sd, 'Slide in from ' + SIDE_NAME[sd]]);
   C.ANIMS_OUT = [['none', 'None'], ['fade', 'Fade'], ['pop', 'Shrink'], ['slideUp', 'Rise'], ['slideDown', 'Drop'], ['slideLeft', 'To left'], ['slideRight', 'To right'], ['zoomIn', 'Zoom in'], ['zoomOut', 'Zoom out'], ['spin', 'Spin'], ['blur', 'Defocus']];
 
   const EPS = 0.02;
@@ -129,10 +133,27 @@
     return f.length ? f.join(' ') : 'none';
   };
 
+  for (const [sd] of C.SLIDE_SIDES) if (sd) C.ANIMS_OUT.push(['sl-' + sd, 'Slide out to ' + SIDE_NAME[sd]]);
+  // how far "off" a full slide is (0 = resting, 1 = just outside the frame) for each feel
+  const slideAmt = (k, feel) => { const h = 1 - k; if (feel === 'bouncy') return 1 - C.ease.outBack(k); if (feel === 'snappy') return Math.pow(h, 5); if (feel === 'linear') return h; return h * h * h; };
+  // pixel offset that carries the clip fully out of frame for its active slides
+  function slideOffset(an, tt, sz, W, H) {
+    if (!an.slides) return [0, 0];
+    const sc = Math.abs(tt.scale * an.scale), a = ((tt.rotation + an.rot) * Math.PI) / 180;
+    const hw = (Math.abs(sz.w * sc * Math.cos(a)) + Math.abs(sz.h * sc * Math.sin(a))) / 2, hh = (Math.abs(sz.w * sc * Math.sin(a)) + Math.abs(sz.h * sc * Math.cos(a))) / 2;
+    const x0 = (tt.x + an.dx) * W, y0 = (tt.y + an.dy) * H; let dx = 0, dy = 0;
+    for (const [sx, sy, p] of an.slides) {
+      if (sx) dx += sx * (sx < 0 ? x0 + hw : W - x0 + hw) * 1.04 * p;
+      if (sy) dy += sy * (sy < 0 ? y0 + hh : H - y0 + hh) * 1.04 * p;
+    }
+    return [dx, dy];
+  }
+  let rScratch = null;
   function animState(c, local) {
     const s = { alpha: 1, dx: 0, dy: 0, scale: 1, rot: 0, blur: 0, chars: 1 };
     const ad = Math.min(c.anim.dur || 0.5, c.duration / 2);
     const apply = (type, k /* 0 = hidden, 1 = shown */) => {
+      if (type.startsWith('sl-')) { const sd = C.SLIDE_SIDES.find((x) => x[0] === type.slice(3)); if (sd) { (s.slides = s.slides || []).push([sd[2], sd[3], slideAmt(k, c.anim.feel)]); if (c.anim.slideFade) s.alpha *= C.clamp(k * 1.6, 0, 1); } return; }
       const e = C.ease.out(k), inv = 1 - e;
       switch (type) {
         case 'fade': s.alpha *= k; break;
@@ -239,7 +260,8 @@
 
   // Masks: shapes in content space (fractions of the content box)
   C.MASK_TYPES = [['path', 'Pen (freeform)'], ['rect', 'Rectangle'], ['ellipse', 'Circle / ellipse'], ['rounded', 'Rounded rectangle'], ['star', 'Star'], ['heart', 'Heart'], ['triangle', 'Triangle'], ['linear', 'Split (linear)'], ['mirror', 'Band (mirror)']];
-  function applyMasks(cc, masks, cw, ch) {
+  function applyMasks(cc, masks, cw, ch, ghost) {
+    let gh = null; if (ghost) { gh = C.fx.canvas('maskGhost', cw, ch); const gx = gh._cx; gx.setTransform(1, 0, 0, 1, 0, 0); gx.globalAlpha = 1; gx.globalCompositeOperation = 'copy'; gx.drawImage(cc, 0, 0); gx.globalCompositeOperation = 'source-over'; }
     const mc = C.fx.canvas('maskAll', cw, ch); const m = mc._cx;
     m.setTransform(1, 0, 0, 1, 0, 0); m.globalCompositeOperation = 'source-over'; m.globalAlpha = 1; m.filter = 'none'; m.clearRect(0, 0, cw, ch);
     masks.forEach((mk, i) => {
@@ -258,10 +280,12 @@
       if (mk.invert) { x.globalCompositeOperation = 'xor'; x.fillStyle = '#fff'; x.fillRect(0, 0, cw, ch); x.globalCompositeOperation = 'source-over'; }
       if (i === 0 && (mk.mode === 'subtract')) { m.fillStyle = '#fff'; m.fillRect(0, 0, cw, ch); }
       m.globalCompositeOperation = i === 0 ? (mk.mode === 'subtract' ? 'destination-out' : 'source-over') : mk.mode === 'subtract' ? 'destination-out' : mk.mode === 'intersect' ? 'destination-in' : 'source-over';
-      m.drawImage(t, 0, 0);
+      m.globalAlpha = C.clamp(mk.opacity ?? 1, 0, 1); m.drawImage(t, 0, 0); m.globalAlpha = 1;
       m.globalCompositeOperation = 'source-over';
     });
     const x = cc._cx; x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'destination-in'; x.drawImage(mc, 0, 0); x.globalCompositeOperation = 'source-over';
+    // while editing a mask, show what it hides as a faint ghost so you can see what you're cutting away
+    if (gh) { x.globalCompositeOperation = 'destination-over'; x.globalAlpha = 0.22; x.drawImage(gh, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; }
   }
 
   function drawShapeClip(g, c, sz, k) {
@@ -305,6 +329,7 @@
   function poseAt(c0, tt, W, H) {
     const l = C.clamp(tt - c0.start, 0, c0.duration); const c = C.evalClip(c0, l); const an = animState(c, l);
     const s = { dx: an.dx, dy: an.dy, scale: an.scale, rot: an.rot, alpha: an.alpha, blur: 0 };
+    if (an.slides) { rScratch = rScratch || document.createElement('canvas').getContext('2d'); const so = slideOffset(an, c.t, C.contentSize(c, W, H, rScratch), W, H); s.dx += so[0] / W; s.dy += so[1] / H; }
     if (c.effects && c.effects.length && C.fx) C.fx.applyPre(s, c.effects, { W, H, t: l, T: tt, dur: c.duration, seed: C.fx.seedOf(c.id) });
     const tt3 = c.t; return [tt3.x * W + s.dx * W, tt3.y * H + s.dy * H, tt3.scale * s.scale * Math.min(W, H), (tt3.rotation + s.rot) * Math.min(W, H) / 90, (tt3.rx || 0) * Math.min(W, H) / 90, (tt3.ry || 0) * Math.min(W, H) / 90];
   }
@@ -348,7 +373,8 @@
     const warp = C.geo.warpActive(c.warp) ? c.warp : null;
     const pup = C.puppet && C.puppet.active(c) ? c.puppet : null;
     const geom = has3d || !!warp || !!pup;
-    const needContent = geom || masks.length > 0 || !!shape;
+    const crop = C.cropOn(c.crop) ? c.crop : null;
+    const needContent = geom || masks.length > 0 || !!shape || !!crop;
     const layered = (!!fxs && (C.fx.hasLayer(fxs) || comp !== 'none')) || !!styles;
     const blend = c.blend || 'source-over';
     let L = null, g = ctx;
@@ -357,7 +383,8 @@
       g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none'; g.clearRect(0, 0, W, H);
     }
     const sz = C.contentSize(c, W, H, g);
-    const cx = tt.x * W + (o.dx || 0) + an.dx * W, cy = tt.y * H + (o.dy || 0) + an.dy * H;
+    const so = slideOffset(an, tt, sz, W, H);
+    const cx = tt.x * W + (o.dx || 0) + an.dx * W + so[0], cy = tt.y * H + (o.dy || 0) + an.dy * H + so[1];
     const rot = tt.rotation + an.rot + (o.rot || 0);
     const sc = tt.scale * an.scale * (o.scale ?? 1);
     let fl = filterStr(c.fx, W, an.blur + (o.blur || 0)); if (o.filter) fl = (fl === 'none' ? '' : fl + ' ') + o.filter;
@@ -388,7 +415,8 @@
         if (shape.border > 0) { x.lineWidth = (shape.border * (W / 1920)) / Math.max(0.01, Math.abs(sc)) * 2; x.strokeStyle = shape.color; x.beginPath(); x.roundRect(-sz.w / 2, -sz.h / 2, sz.w, sz.h, rr); x.save(); x.clip(); x.stroke(); x.restore(); }
       }
       x.restore();
-      if (masks.length) applyMasks(cc, masks, cw, ch);
+      if (crop) { x.setTransform(1, 0, 0, 1, 0, 0); const l = crop.l * cw, r = crop.r * cw, tp = crop.t * ch, bt = crop.b * ch; x.clearRect(0, 0, l, ch); x.clearRect(cw - r, 0, r, ch); x.clearRect(0, 0, cw, tp); x.clearRect(0, ch - bt, cw, bt); }
+      if (masks.length) applyMasks(cc, masks, cw, ch, !C.UI.exporting && !C.UI.playing && C.UI.focusMask && C.UI.focusMask.clip === c0.id && C.inspector && C.inspector.isTab('mask'));
       const fx = tt.flipH ? -1 : 1, fy = tt.flipV ? -1 : 1;
       if (!geom) {
         g.translate(cx, cy); if (rot) g.rotate((rot * Math.PI) / 180);
@@ -456,6 +484,14 @@
   };
 
   // Bounding box of a clip in canvas pixels (for preview handles/hit testing)
+  C.cropOn = (k) => !!k && ((k.l || 0) > 1e-4 || (k.r || 0) > 1e-4 || (k.t || 0) > 1e-4 || (k.b || 0) > 1e-4);
+  // the visible (cropped) box — what you click and what the handles wrap
+  C.visBox = (ctx, c, W, H) => {
+    const b = C.clipBox(ctx, c, W, H); const k = c.crop; if (!C.cropOn(k)) return b;
+    const fx = c.t.flipH ? -1 : 1, fy = c.t.flipV ? -1 : 1, a = (b.rot * Math.PI) / 180;
+    const ox = ((k.l - k.r) / 2) * b.w * fx, oy = ((k.t - k.b) / 2) * b.h * fy;
+    return { cx: b.cx + ox * Math.cos(a) - oy * Math.sin(a), cy: b.cy + ox * Math.sin(a) + oy * Math.cos(a), w: b.w * Math.max(0.01, 1 - k.l - k.r), h: b.h * Math.max(0.01, 1 - k.t - k.b), rot: b.rot, full: b };
+  };
   C.clipBox = (ctx, c, W, H) => {
     const sz = C.contentSize(c, W, H, ctx);
     return { cx: c.t.x * W, cy: c.t.y * H, w: sz.w * c.t.scale, h: sz.h * c.t.scale, rot: c.t.rotation };

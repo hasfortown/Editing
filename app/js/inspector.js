@@ -209,6 +209,7 @@
     select(s, 'Blend mode', C.BLENDS, () => c.blend || 'source-over', (v) => { c.blend = v; });
     if (c.kind === 'video' || c.kind === 'image') seg(s, 'Fit', [['contain', 'Fit'], ['cover', 'Fill'], ['stretch', 'Stretch']], () => c.t.fit, (v) => { c.t.fit = v; });
     toggles(s, 'Flip', [['Flip horizontal', 'flipH', () => c.t.flipH, (v) => { c.t.flipH = v; }], ['Flip vertical', 'flipV', () => c.t.flipV, (v) => { c.t.flipV = v; }]]);
+    if (C.crop && c.kind !== 'color') C.crop.section(body, c, { section, prop, slider, seg });
     const t3 = section(body, '3D', () => { for (const k of ['rx', 'ry', 'z', 'persp']) { delete c.t[k]; if (c.kf) delete c.kf['t.' + k]; } });
     prop(t3, c, 't.rx', 'Tilt (X)', { min: -180, max: 180, step: 0.5, unit: '°', def: 0 });
     prop(t3, c, 't.ry', 'Turn (Y)', { min: -180, max: 180, step: 0.5, unit: '°', def: 0 });
@@ -275,6 +276,23 @@
   }
 
   // ---------- masks ----------
+  const REVEALS = [['circle', 'Circle', '◯'], ['heart', 'Heart', '♡'], ['wipeR', 'Wipe →', '⇥'], ['wipeL', 'Wipe ←', '⇤'], ['wipeD', 'Wipe ↓', '⤓'], ['wipeU', 'Wipe ↑', '⤒'], ['box', 'Box', '▣'], ['split', 'Split', '☰']];
+  function addReveal(c, kind, when) {
+    const id = C.uid('m_'), d = Math.min(0.8, c.duration / 2), E = 1.03;
+    const type = { circle: 'ellipse', heart: 'heart', split: 'mirror' }[kind] || 'rect';
+    const m = { id, type, x: 0, y: 0, w: E, h: E, rot: 0, feather: type === 'rect' ? 2 : 6, round: 0, invert: false, mode: 'add', on: true, reveal: kind };
+    // [path, hidden value, shown value]
+    const keys = { circle: [['w', 0.001, 1.5], ['h', 0.001, 1.5]], heart: [['w', 0.001, 1.9], ['h', 0.001, 1.9]], box: [['w', 0.001, E], ['h', 0.001, E]], split: [['h', 0.001, E]],
+      wipeR: [['w', 0.001, E], ['x', -0.5, 0]], wipeL: [['w', 0.001, E], ['x', 0.5, 0]], wipeD: [['h', 0.001, E], ['y', -0.5, 0]], wipeU: [['h', 0.001, E], ['y', 0.5, 0]] }[kind];
+    if (type === 'mirror') m.w = 1;
+    C.begin();
+    c.masks = c.masks || []; c.masks.push(m); c.kf = c.kf || {};
+    const t0 = when === 'in' ? 0 : Math.max(0, c.duration - d), t1 = when === 'in' ? d : c.duration;
+    for (const [k, hid, shown] of keys) { m[k] = shown; c.kf[`m.${id}.${k}`] = when === 'in' ? [{ t: t0, v: hid, e: 'inout' }, { t: +t1.toFixed(4), v: shown, e: 'linear' }] : [{ t: +t0.toFixed(4), v: shown, e: 'inout' }, { t: +t1.toFixed(4), v: hid, e: 'linear' }]; }
+    commit('Add reveal');
+    C.UI.focusMask = { clip: c.id, mask: id };
+    C.engine.seek(c.start + (when === 'in' ? Math.min(c.duration * 0.99, d * 0.5) : t0 + d * 0.5));
+  }
   function tabMask(body, c) {
     const add = section(body, 'Add a mask');
     const grid = C.h('<div class="mask-types"></div>');
@@ -284,6 +302,14 @@
       grid.appendChild(b);
     });
     add.appendChild(grid);
+    const rv = section(body, 'Animated reveals');
+    const when = C.UI.revealWhen || 'in';
+    const rg = C.h(`<div><div class="reveal-head"><div class="seg"><button data-w="in" class="${when === 'in' ? 'on' : ''}">Reveal at start</button><button data-w="out" class="${when === 'out' ? 'on' : ''}">Hide at end</button></div></div><div class="mask-types reveal-grid">${REVEALS.map(([id, l, ic]) => `<button class="mask-type" data-rv="${id}" title="${l}"><span class="rv-ico">${ic}</span><small>${l}</small></button>`).join('')}</div></div>`);
+    rg.querySelectorAll('[data-w]').forEach((b) => (b.onclick = () => { C.UI.revealWhen = b.dataset.w; I.render(true); }));
+    rv.append(rg);
+    rv.querySelectorAll('[data-rv]').forEach((b) => (b.onclick = () => { addReveal(c, b.dataset.rv, C.UI.revealWhen || 'in'); I.render(true); C.preview.update(); }));
+    rv.appendChild(C.h('<p class="hint" style="margin-top:8px">Adds a keyframed mask that uncovers the clip (or covers it at the end). Change its timing in the Keyframes tab.</p>'));
+    body.insertBefore(rv, add.nextSibling);
     add.appendChild(C.h('<p class="hint" style="margin-top:8px">Pick a shape, then <b>drag on the clip in the player</b> to draw it (or just click for a centred one). Masks hide parts of the clip. Drag the pink outline on the player to move, resize and rotate. Every setting can be keyframed (◆) to animate reveals.</p>'));
     (c.masks || []).forEach((m, i) => {
       const card = C.h(`<div class="fx-card ${C.UI.focusMask && C.UI.focusMask.mask === m.id ? 'focused' : ''} ${m.on === false ? 'off' : ''}"><div class="fx-head"><label class="switch"><input type="checkbox" ${m.on !== false ? 'checked' : ''}><span></span></label><b>Mask ${i + 1} · ${(C.MASK_TYPES.find((x) => x[0] === m.type) || ['', m.type])[1]}</b><span style="flex:1"></span><button class="icon-btn" data-a="edit" data-tip="Edit on canvas">${C.icon('fit')}</button><button class="icon-btn" data-a="del" data-tip="Delete mask">${C.icon('x')}</button></div><div class="fx-body"></div></div>`);
@@ -298,6 +324,7 @@
       else if (m.type !== 'linear') { if (m.type !== 'mirror') prop(b, c, pp + 'w', 'Width', { min: 0.01, max: 2, step: 0.001, ...pct, def: 0.55 }); prop(b, c, pp + 'h', m.type === 'mirror' ? 'Band size' : 'Height', { min: 0.01, max: 2, step: 0.001, ...pct, def: 0.55 }); }
       prop(b, c, pp + 'rot', 'Rotation', { min: -180, max: 180, step: 0.5, unit: '°', def: 0 });
       prop(b, c, pp + 'feather', 'Feather', { min: 0, max: 100, step: 1, def: 8 });
+      prop(b, c, pp + 'opacity', 'Opacity', { min: 0, max: 1, step: 0.01, ...pct, def: 1, clamp: (v) => C.clamp(v, 0, 1) });
       if (m.type === 'rect' || m.type === 'triangle' || m.type === 'star') prop(b, c, pp + 'round', 'Round corners', { min: 0, max: 100, step: 1, def: 0 });
       sw(b, 'Invert', () => m.invert, (v) => { m.invert = v; });
       card.addEventListener('pointerdown', (e) => { if (e.target.closest('button, input, select')) return; if (!C.UI.focusMask || C.UI.focusMask.mask !== m.id) { C.UI.focusMask = { clip: c.id, mask: m.id }; C.$$('.fx-card', root).forEach((x) => x.classList.remove('focused')); card.classList.add('focused'); C.preview.update(); } });
@@ -443,12 +470,24 @@
   }
 
   function tabAnim(body, c) {
+    const preview = (which) => { const d = Math.min(c.anim.dur || 0.5, c.duration / 2); C.engine.pause(); C.engine.seek(which === 'in' ? c.start : Math.max(c.start, C.clipEnd(c) - d - 0.35)); C.engine.play(); clearTimeout(I._pv); I._pv = setTimeout(() => { C.engine.pause(); if (which === 'in') C.engine.seek(Math.min(C.clipEnd(c) - 0.01, c.start + d + 0.05)); }, (d + (which === 'in' ? 0.35 : 0.45)) * 1000); };
+    const pad = (s, key, verb) => {
+      const curv = c.anim[key] || 'none';
+      const g = C.h(`<div class="slide-row"><div class="slide-pad">${C.SLIDE_SIDES.map(([sd, ar]) => sd ? `<button data-sd="${sd}" class="${curv === 'sl-' + sd ? 'on' : ''}" title="Slide ${verb} ${sd}">${ar}</button>` : `<button data-sd="" class="mid ${curv === 'none' ? 'on' : ''}" title="None">·</button>`).join('')}</div><div class="slide-cap"><b>Slide ${verb}</b><span>Pick a side — the clip glides ${key === 'in' ? 'in from' : 'out to'} the edge of the frame.</span><button class="btn small" data-pv>${C.icon('play')}<span>Preview</span></button></div></div>`);
+      g.querySelectorAll('[data-sd]').forEach((b) => (b.onclick = () => { C.begin(); c.anim[key] = b.dataset.sd ? 'sl-' + b.dataset.sd : 'none'; commit('Slide ' + verb); I.render(true); preview(key); }));
+      g.querySelector('[data-pv]').onclick = () => preview(key);
+      s.appendChild(g);
+    };
     const s = section(body, 'In animation');
+    pad(s, 'in', 'in from');
     select(s, 'Type', C.ANIMS_IN.filter((a) => c.kind === 'text' || a[0] !== 'typewriter'), () => c.anim.in, (v) => { c.anim.in = v; });
     const s2 = section(body, 'Out animation');
+    pad(s2, 'out', 'out to');
     select(s2, 'Type', C.ANIMS_OUT, () => c.anim.out, (v) => { c.anim.out = v; });
     const s3 = section(body, 'Options');
     slider(s3, 'Duration', () => c.anim.dur, (v) => { c.anim.dur = C.clamp(v, 0.05, 5); }, { min: 0.1, max: 3, step: 0.05, ...secs, def: 0.5 });
+    seg(s3, 'Feel', [['smooth', 'Smooth'], ['bouncy', 'Bouncy'], ['snappy', 'Snappy'], ['linear', 'Linear']], () => c.anim.feel || 'smooth', (v) => { c.anim.feel = v; });
+    sw(s3, 'Fade while sliding', () => c.anim.slideFade, (v) => { c.anim.slideFade = v; });
     if (c.kind !== 'text') sw(s3, 'Ken Burns zoom', () => c.anim.kenburns, (v) => { c.anim.kenburns = v; });
     const p = C.h('<p class="hint">Tip: animations preview instantly — scrub the playhead across the start or end of the clip.</p>');
     s3.appendChild(p);

@@ -74,7 +74,9 @@
     const cx = b.cx + lx * Math.cos(a) - ly * Math.sin(a), cy = b.cy + lx * Math.sin(a) + ly * Math.cos(a);
     const line = m.type === 'linear' || m.type === 'mirror';
     const w = line ? Math.max(b.w, b.h) * 1.2 : (m.w ?? 0.5) * b.w, h = m.type === 'linear' ? 0 : (m.h ?? 0.5) * b.h;
-    if (!mb) { mb = C.h('<div class="mask-box"><div class="hnd br" data-h="msize"></div><div class="rot-line"></div><div class="hnd rot" data-h="mrot"></div></div>'); overlay.appendChild(mb); }
+    if (!mb) { mb = C.h('<div class="mask-box"><div class="hnd br" data-h="msize"></div><div class="rot-line"></div><div class="hnd rot" data-h="mrot"></div><div class="hnd feather" data-h="mfeather" data-tip="Drag to feather (soften) the edge"></div><div class="mask-feather-ring"></div></div>'); overlay.appendChild(mb); }
+    const fr = mb.querySelector('.mask-feather-ring'); const fpx = ((m.feather || 0) / 100) * Math.min(b.w, b.h) * 0.2 * k; fr.style.inset = `${-fpx}px`; fr.style.display = fpx > 1 && !line ? '' : 'none';
+    mb.querySelector('.hnd.feather').style.left = `calc(100% + ${10 + fpx}px)`;
     mb.classList.toggle('ellipse', m.type === 'ellipse'); mb.classList.toggle('line', line);
     Object.assign(mb.style, { left: (cx - w / 2) * k + 'px', top: (cy - h / 2) * k + 'px', width: w * k + 'px', height: Math.max(2, h * k) + 'px', transform: `rotate(${b.rot + (m.rot || 0)}deg)` });
     mb.dataset.h = 'mmove';
@@ -89,9 +91,9 @@
     updateFx(c);
     updateMask(c);
     let box = overlay.querySelector('.sel-box');
-    if (!c || C.UI.playing || c.kind === 'effect') { if (box) box.remove(); return; }
+    if (!c || C.UI.playing || c.kind === 'effect' || (C.crop && C.crop.activeOn(c))) { if (box) box.remove(); return; }
     const { W, H, dw } = dims(); const k = dw / W;
-    const b = C.clipBox(scratch, evalAt(c), W, H);
+    const b = C.visBox(scratch, evalAt(c), W, H);
     if (!box) {
       box = C.h('<div class="sel-box"><div class="rot-line"></div><div class="hnd rot" data-h="rot"></div><div class="hnd tl" data-h="s"></div><div class="hnd tr" data-h="s"></div><div class="hnd bl" data-h="s"></div><div class="hnd br" data-h="s"></div></div>');
       overlay.appendChild(box);
@@ -110,9 +112,9 @@
     for (const tr of C.tracks()) {
       if (tr.type !== 'video' || tr.hidden || tr.locked) continue;
       const st = C.trackStateAt(tr, t); if (!st) continue; const c = st.b; if (c.kind === 'effect') continue;
-      const b = C.clipBox(scratch, evalAt(c), W, H); const a = -b.rot * Math.PI / 180; const dx = p.x - b.cx, dy = p.y - b.cy;
-      const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
-      if (Math.abs(lx) <= b.w / 2 + 4 && Math.abs(ly) <= b.h / 2 + 4) out.push(c);
+      const b = C.visBox(scratch, evalAt(c), W, H); const a = -b.rot * Math.PI / 180; const dx = p.x - b.cx, dy = p.y - b.cy;
+      const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a); const tol = 6 * W / wrap.clientWidth;
+      if (Math.abs(lx) <= b.w / 2 + tol && Math.abs(ly) <= b.h / 2 + tol) out.push(c);
     }
     return out;
   }
@@ -126,19 +128,26 @@
       const st = C.trackStateAt(tr, t); if (!st) continue;
       const c = st.b;
       if (c.kind === 'effect') continue;
-      const b = C.clipBox(scratch, evalAt(c), W, H);
+      const b = C.visBox(scratch, evalAt(c), W, H);
       const a = -b.rot * Math.PI / 180;
-      const dx = p.x - b.cx, dy = p.y - b.cy;
+      const dx = p.x - b.cx, dy = p.y - b.cy; const tol = 5 * W / wrap.clientWidth;
       const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
-      if (Math.abs(lx) <= b.w / 2 && Math.abs(ly) <= b.h / 2) return c;
+      if (Math.abs(lx) <= b.w / 2 + tol && Math.abs(ly) <= b.h / 2 + tol) return c;
     }
     return null;
   }
 
-  function guides(showV, showH) {
-    overlay.querySelectorAll('.guide').forEach((g) => g.remove());
-    if (showV) overlay.appendChild(C.h('<div class="guide v" style="left:50%"></div>'));
-    if (showH) overlay.appendChild(C.h('<div class="guide h" style="top:50%"></div>'));
+  // snap guides at project-space positions (xs: vertical lines, ys: horizontal lines)
+  function guides(xs = [], ys = []) {
+    const { W, H } = dims(); const want = new Set([...xs.map((x) => 'v' + Math.round((x / W) * 1000)), ...ys.map((y) => 'h' + Math.round((y / H) * 1000))]);
+    overlay.querySelectorAll('.guide').forEach((g) => { if (!want.has(g.dataset.k)) g.remove(); else want.delete(g.dataset.k); });
+    for (const k of want) { const v = +k.slice(1) / 10; overlay.appendChild(C.h(k[0] === 'v' ? `<div class="guide v" data-k="${k}" style="left:${v}%"></div>` : `<div class="guide h" data-k="${k}" style="top:${v}%"></div>`)); }
+  }
+  let ro = null;
+  function readout(e, text) {
+    if (!text) { if (ro) ro.classList.remove('show'); return; }
+    if (!ro) { ro = C.h('<div class="tf-readout"></div>'); wrap.appendChild(ro); }
+    const r = wrap.getBoundingClientRect(); ro.textContent = text; ro.style.transform = `translate(${e.clientX - r.left + 16}px, ${e.clientY - r.top + 18}px)`; ro.classList.add('show');
   }
 
   function onFxDown(e, handle) {
@@ -171,14 +180,17 @@
     const p0 = toLocal(toProject(e)); const o = Object.assign({}, m);
     const set = (key, v) => C.setParam(c, `m.${m.id}.${key}`, v);
     C.begin(); let moved = false;
-    const mv = (ev2) => {
+    let mv = (ev2) => {
       moved = true; const p = toLocal(toProject(ev2));
       if (handle === 'mmove') { set('x', o.x + p[0] - p0[0]); set('y', o.y + p[1] - p0[1]); }
       else if (handle === 'msize') { const ra = (-(o.rot || 0) * Math.PI) / 180; const dx = (p[0] - o.x) * b.w, dy = (p[1] - o.y) * b.h; const lx = dx * Math.cos(ra) - dy * Math.sin(ra), ly = dx * Math.sin(ra) + dy * Math.cos(ra); if (m.type !== 'mirror') set('w', C.clamp((Math.abs(lx) * 2) / b.w, 0.02, 3)); set('h', C.clamp((Math.abs(ly) * 2) / b.h, 0.02, 3)); }
+      else if (handle === 'mfeather') { const sx = (toProject(ev2).x - toProject(e).x) * (wrap.clientWidth / W); set('feather', C.clamp(Math.round((o.feather || 0) + sx / 2), 0, 100)); }
       else if (handle === 'mrot') { const ang = (Math.atan2((p[1] - o.y) * b.h, (p[0] - o.x) * b.w) * 180) / Math.PI + 90; let r = ((ang + 540) % 360) - 180; if (ev2.shiftKey) r = Math.round(r / 15) * 15; set('rot', r); }
       C.live();
     };
-    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (moved) C.commit('Edit mask'); else C._txn = null; };
+    const mv0 = mv; let pendM = null, rafM = 0; const flushM = () => { rafM = 0; if (pendM) { const q = pendM; pendM = null; mv0(q); } };
+    mv = (q) => { pendM = q; if (!rafM) rafM = requestAnimationFrame(flushM); };
+    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (rafM) { cancelAnimationFrame(rafM); flushM(); } if (moved) C.commit('Edit mask'); else C._txn = null; };
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
   }
 
@@ -200,37 +212,52 @@
     if (C.UI.playing) C.engine.pause();
     const { W, H, dw } = dims(); const k = dw / W;
     const p0 = toProject(e);
-    const o = C.deep(evalAt(c).t);
+    const ev0 = evalAt(c); const o = C.deep(ev0.t);
     const cx = o.x * W, cy = o.y * H;
     const d0 = Math.hypot(p0.x - cx, p0.y - cy) || 1;
     const a0 = Math.atan2(p0.y - cy, p0.x - cx);
-    let moved = false;
+    // snapping targets: frame centre + edges, and the centres/edges of other visible clips
+    const vb = C.visBox(scratch, ev0, W, H); const ra = (vb.rot * Math.PI) / 180;
+    const hw = (Math.abs(vb.w * Math.cos(ra)) + Math.abs(vb.h * Math.sin(ra))) / 2, hh = (Math.abs(vb.w * Math.sin(ra)) + Math.abs(vb.h * Math.cos(ra))) / 2;
+    const offX = vb.cx - cx, offY = vb.cy - cy;
+    const TX = [W / 2, 0, W], TY = [H / 2, 0, H];
+    for (const tr of C.tracks()) { if (tr.type !== 'video' || tr.hidden) continue; const st = C.trackStateAt(tr, C.UI.playhead); if (!st || st.b.id === c.id || st.b.kind === 'effect' || st.b.kind === 'audio') continue; const b2 = C.visBox(scratch, evalAt(st.b), W, H); if (b2.w > W * 0.98 && b2.h > H * 0.98) continue; TX.push(b2.cx, b2.cx - b2.w / 2, b2.cx + b2.w / 2); TY.push(b2.cy, b2.cy - b2.h / 2, b2.cy + b2.h / 2); }
+    const snapAxis = (centre, half, targets) => { const th = 7 / k; let best = null; for (const t of targets) for (const [pt, d] of [[centre, 0], [centre - half, -half], [centre + half, half]]) { const dist = Math.abs(pt - t); if (dist < th && (!best || dist < best.dist)) best = { dist, at: t - d, line: t }; } return best; };
+    let moved = false, pend = null, raf = 0;
     C.begin();
-    const move = (ev) => {
+    const apply = () => {
+      raf = 0; const ev = pend; if (!ev) return; pend = null;
       const p = toProject(ev); moved = true;
       if (handle === 's') {
-        C.setParam(c, 't.scale', C.clamp(o.scale * (Math.hypot(p.x - cx, p.y - cy) / d0), 0.02, 20));
+        let sc = C.clamp(o.scale * (Math.hypot(p.x - cx, p.y - cy) / d0), 0.02, 20);
+        if (!ev.shiftKey && Math.abs(sc - 1) < 0.025) sc = 1;
+        C.setParam(c, 't.scale', sc); readout(ev, Math.round(sc * 100) + '%');
       } else if (handle === 'rot') {
         let ang = o.rotation + ((Math.atan2(p.y - cy, p.x - cx) - a0) * 180) / Math.PI;
         ang = ((ang + 540) % 360) - 180;
         if (ev.shiftKey) ang = Math.round(ang / 15) * 15;
-        else for (const s of [-180, -90, 0, 90, 180]) if (Math.abs(ang - s) < 3) ang = s;
-        C.setParam(c, 't.rotation', Math.round(ang * 10) / 10);
+        else for (const s of [-180, -90, -45, 0, 45, 90, 180]) if (Math.abs(ang - s) < 2.5) ang = s;
+        C.setParam(c, 't.rotation', Math.round(ang * 10) / 10); readout(ev, Math.round(ang) + '°');
       } else {
         let nx = o.x + (p.x - p0.x) / W, ny = o.y + (p.y - p0.y) / H;
-        const th = 8 / k;
-        const sv = !ev.shiftKey && Math.abs(nx * W - W / 2) < th, sh = !ev.shiftKey && Math.abs(ny * H - H / 2) < th;
-        if (sv) nx = 0.5; if (sh) ny = 0.5;
-        guides(sv, sh);
-        C.setParam(c, 't.x', nx); C.setParam(c, 't.y', ny);
+        let gx = [], gy = [];
+        if (!ev.shiftKey) {
+          const sx = snapAxis(nx * W + offX, hw, TX), sy = snapAxis(ny * H + offY, hh, TY);
+          if (sx) { nx = (sx.at - offX) / W; gx = [sx.line]; } if (sy) { ny = (sy.at - offY) / H; gy = [sy.line]; }
+        }
+        guides(gx, gy);
+        C.setParam(c, 't.x', nx); C.setParam(c, 't.y', ny); readout(ev, `x ${Math.round(nx * W)}  ·  y ${Math.round(ny * H)}`);
       }
       C.live();
     };
+    const move = (ev) => { pend = ev; if (!raf) raf = requestAnimationFrame(apply); };
     const up = () => {
       removeEventListener('pointermove', move); removeEventListener('pointerup', up);
-      guides(false, false);
+      if (raf) { cancelAnimationFrame(raf); apply(); }
+      guides(); readout(null, null); wrap.classList.remove('tf-dragging');
       if (moved) C.commit(handle === 's' ? 'Scale' : handle === 'rot' ? 'Rotate' : 'Move on canvas'); else C._txn = null;
     };
+    wrap.classList.add('tf-dragging');
     addEventListener('pointermove', move); addEventListener('pointerup', up);
   }
 })(window.C);

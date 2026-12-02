@@ -1,7 +1,29 @@
 ## Download
-Click **Cutroom-Setup-1.10.0.exe** under *Assets* below, then run it. It updates your existing install.
+Click **Cutroom-Setup-1.11.0.exe** under *Assets* below, then run it. It updates your existing install.
 If Windows SmartScreen says "Windows protected your PC", click **More info → Run anyway**.
 **Collaborating?** Both people need 1.9 for the internet connection fixes.
+
+## What's new in 1.11
+
+- **✂️ Crop anything:** select a clip, then press **Crop on player** (in the Image/Video tab) or right-click it → **Crop…**.
+  - Drag the edges or corners to trim, and drag inside to slide the crop window around.
+  - One-click sizes: **Free, Original, 1:1, 16:9, 9:16, 4:5, 4:3**. Hold Shift to keep the current shape.
+  - Press **Enter** or **Done** to finish. Crops can be keyframed with the Left/Right/Top/Bottom sliders.
+- **➡️ Slide in and out from every side:** the Animation tab has a direction pad for **In** and **Out**. Pick any of the 8 sides or corners and the clip glides fully in from, or out to, the edge of the frame.
+  - Choose the **Feel**: Smooth, Bouncy, Snappy, or Linear. Optionally fade while sliding.
+  - **Preview** plays it instantly.
+- **⬭ Better masking:**
+  - While you edit a mask, the part it hides shows as a faint ghost, so you can see exactly what you're cutting away. Exports are not affected.
+  - **Animated reveals** in one click: Circle, Heart, Wipe → ← ↓ ↑, Box, and Split. Use them as **Reveal at start** or **Hide at end**.
+  - New **Opacity** for each mask.
+  - Drag the new diamond handle on the player to **feather** (soften) the edge.
+- **🧲 Smoother transforming:**
+  - Dragging, scaling, and rotating in the player now update in step with the screen.
+  - The timeline no longer rebuilds on every mouse move.
+  - Clips **snap** to the frame's centre and edges, and to the centres and edges of other clips, with guide lines.
+  - Scale clicks into 100%, and rotation into 0°, 45°, and 90°. Hold Shift to move freely.
+  - A live readout shows position, scale %, and angle while you drag.
+  - Clips are easier to grab: the click area is a little larger than the clip.
 
 ## What's new in 1.10
 
