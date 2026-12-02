@@ -203,17 +203,18 @@ function create({ send, userDir, version = '' }) {
     });
   }
   async function findServer(address, port) {
-    if (port) return httpInfo(address, port, 3000);
-    const first = await httpInfo(address, BASE_PORT, 3000); if (first) return first;
+    // a busy computer can be slow to answer: ask twice before giving up
+    if (port) return (await httpInfo(address, port, 5000)) || httpInfo(address, port, 8000);
+    const first = (await httpInfo(address, BASE_PORT, 5000)) || (await httpInfo(address, BASE_PORT, 8000)); if (first) return first;
     const rest = await Promise.all(Array.from({ length: 19 }, (_, i) => httpInfo(address, BASE_PORT + 1 + i, 2000)));
     return rest.find(Boolean) || null;
   }
   function connectWs({ address, port, pin, name }) {
     return new Promise((resolve) => {
       const url = `ws://${hostPart(address)}:${port}/ws?pin=${encodeURIComponent(pin || '')}&name=${encodeURIComponent(name)}`;
-      let ws; try { ws = new WebSocket(url, { handshakeTimeout: 8000, maxPayload: 256 * 1024 * 1024 }); } catch (e) { return resolve({ ok: false, error: 'Bad address: ' + e.message }); }
+      let ws; try { ws = new WebSocket(url, { handshakeTimeout: 15000, maxPayload: 256 * 1024 * 1024 }); } catch (e) { return resolve({ ok: false, error: 'Bad address: ' + e.message }); }
       let settled = false, sink = null; const early = [];
-      const to = setTimeout(() => fail({ ok: false, error: 'The host did not answer in time' }), 25000);
+      const to = setTimeout(() => fail({ ok: false, error: 'The host did not answer in time' }), 45000);
       const fail = (r) => { if (settled) return; settled = true; clearTimeout(to); try { ws.terminate(); } catch (_) {} resolve(r); };
       ws.on('unexpected-response', (_q, res) => fail(res.statusCode === 401 ? { ok: false, needPin: true, error: 'This session needs a join code' } : { ok: false, error: 'The host refused the connection (' + res.statusCode + ')' }));
       ws.on('error', (e) => fail({ ok: false, error: 'Could not reach the host (' + (e.code || e.message) + ')' }));
@@ -229,8 +230,9 @@ function create({ send, userDir, version = '' }) {
     const ws = cl.ws; ws.removeAllListeners('close'); ws.removeAllListeners('error'); ws.on('error', () => {});
     ws.setSink((m) => { if (m.t === 'end') cl.ended = true; send('collab:message', m); });
     // heartbeat: notice a dead Wi-Fi link within a few seconds instead of minutes
-    cl.alive = true; ws.on('pong', () => { cl.alive = true; });
-    clearInterval(cl.ka); cl.ka = setInterval(() => { if (!cl.alive) { try { ws.terminate(); } catch (_) {} return; } cl.alive = false; try { ws.ping(); } catch (_) {} }, 4000);
+    // any traffic from the host counts as alive; only ~16 s of total silence means the link is dead
+    cl.missed = 0; const alive = () => { cl.missed = 0; }; ws.on('pong', alive); ws.on('message', alive);
+    clearInterval(cl.ka); cl.ka = setInterval(() => { if (++cl.missed > 4) { try { ws.terminate(); } catch (_) {} return; } try { ws.ping(); } catch (_) {} }, 4000);
     ws.on('close', () => {
       clearInterval(cl.ka); if (client !== cl || cl.ws !== ws) return;
       if (cl.leaving) return;
@@ -244,7 +246,7 @@ function create({ send, userDir, version = '' }) {
     while (Date.now() < until && client === cl && !cl.leaving) {
       await new Promise((s) => setTimeout(s, 1500));
       if (client !== cl || cl.leaving) return;
-      const info = await httpInfo(cl.address, cl.port, 2500); if (!info) continue;
+      const info = await httpInfo(cl.address, cl.port, 5000); if (!info) continue;
       const r = await connectWs({ address: cl.address, port: cl.port, pin: cl.pin, name: cl.name });
       if (client !== cl || cl.leaving) { if (r.ok) try { r.ws.close(); } catch (_) {} return; }
       if (r.ok) { cl.ws = r.ws; cl.ended = false; cl.pin = r.welcome.token || cl.pin; attach(cl); send('collab:message', { t: 'rewelcome', welcome: r.welcome }); return; }
