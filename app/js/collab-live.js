@@ -11,6 +11,7 @@
   function renderDock() {
     if (!dock) return;
     dock.classList.toggle('on', on() && C.mode === 'video');
+    dock.classList.toggle('reconnecting', !!K.reconnecting); dock.querySelector('.cl-live').lastChild.textContent = K.reconnecting ? 'Reconnecting…' : 'Live';
     if (!on()) { L.follow = null; chat.classList.remove('open'); return; }
     const ps = K.peers();
     dock.querySelector('.cl-people').innerHTML = ps.map((p) => `<button class="cl-av ${L.follow === p.id ? 'following' : ''}" data-id="${p.id}" style="--c:${p.color}" title="${C.esc(p.name)}${p.mode && p.mode !== 'video' ? ' — in ' + C.esc(K.where(p.mode)) : ''} · click to follow">${C.esc(initial(p.name))}${p.mode && p.mode !== 'video' ? '<i>•</i>' : ''}</button>`).join('') || '<span class="cl-wait">Waiting for people…</span>';

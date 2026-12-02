@@ -37,11 +37,11 @@
               <button class="home-act" id="homeOpen">${C.icon('folder')}<span><b id="homeOpenT">Open project</b><small id="homeOpenS">.cutroom or shared .cutroompack</small></span></button>
               <button class="home-act" id="homeStudio">${C.icon('wand')}<span><b>Effect Studio</b><small>Design & share effect presets</small></span></button>
             </div>
-            <div class="home-join"><div class="hj-title">${C.icon('users')}<b>Collaborate</b><small>Got a code from a friend?</small></div>
-              <div class="hj-row"><input class="text-input" id="homeCode" placeholder="Enter join code" maxlength="20" spellcheck="false"><button class="btn primary" id="homeJoin">Join</button></div></div>
+            <div class="home-join"><div class="hj-title">${C.icon('users')}<b>Collaborate</b><small>Type a friend's IP address (same Wi-Fi) or their join code</small></div>
+              <div class="hj-row"><input class="text-input" id="homeCode" placeholder="IP address or join code" maxlength="60" spellcheck="false"><button class="btn primary" id="homeJoin">Join</button></div></div>
           </section>
         </div>
-        <section class="home-recent" style="animation-delay:.8s"><h3>${C.icon('layers')}Recent projects</h3><div class="recent-grid" id="homeRecent"></div></section>
+        <section class="home-recent" style="animation-delay:.8s"><h3>${C.icon('layers')}Your previous files<span class="rc-tabs" id="homeRecentTabs">${[['all', 'All'], ['video', '🎬 Video'], ['photo', '🖼️ Photo'], ['anim', '✏️ Animate']].map(([k, l]) => `<button data-f="${k}" class="${k === 'all' ? 'on' : ''}">${l}</button>`).join('')}</span></h3><div class="recent-grid" id="homeRecent"></div></section>
       </div>
     </div>`);
     document.body.appendChild(el);
@@ -138,10 +138,14 @@
     recents = await N.recentsLoad();
     const g = el.querySelector('#homeRecent');
     g.innerHTML = '';
-    if (!recents.length) { g.innerHTML = '<div class="hint" style="grid-column:1/-1">Projects you save or open will appear here.</div>'; return; }
-    for (const r of recents.slice(0, 12)) {
+    const kindOf = (r) => (r.kind === 'anim' || /\.cutanim$/i.test(r.path) ? 'anim' : r.kind === 'photo' || /\.cutphoto$/i.test(r.path) ? 'photo' : 'video');
+    const f = Hm.recentFilter || 'all';
+    el.querySelectorAll('#homeRecentTabs [data-f]').forEach((b) => { b.classList.toggle('on', b.dataset.f === f); b.querySelector('i') && b.querySelector('i').remove(); const n = b.dataset.f === 'all' ? recents.length : recents.filter((r) => kindOf(r) === b.dataset.f).length; if (n) b.insertAdjacentHTML('beforeend', `<i>${n}</i>`); b.onclick = () => { Hm.recentFilter = b.dataset.f; renderRecents(); }; });
+    const shownList = recents.filter((r) => f === 'all' || kindOf(r) === f);
+    if (!shownList.length) { g.innerHTML = `<div class="hint" style="grid-column:1/-1">${recents.length ? 'No ' + ({ video: 'video projects', photo: 'photos', anim: 'animations' })[f] + ' yet.' : 'Projects you save or open will appear here.'}</div>`; return; }
+    for (const r of shownList.slice(0, 24)) {
       const exists = await N.exists(r.path);
-      const isPhoto = r.kind === 'photo' || /\.cutphoto$/i.test(r.path); const isAnim = r.kind === 'anim' || /\.cutanim$/i.test(r.path);
+      const isPhoto = kindOf(r) === 'photo'; const isAnim = kindOf(r) === 'anim';
       const card = C.h(`<button class="recent-card ${exists ? '' : 'missing'}" title="${C.esc(r.path)}"><span class="rc-badge">${isAnim ? '✏️ ANIM' : isPhoto ? '🖼️ PHOTO' : '🎬 VIDEO'}</span><div class="rc-thumb">${r.thumb ? `<img src="${r.thumb}" alt="">` : C.icon('film')}</div><b>${C.esc(r.name)}</b><small>${exists ? ago(r.time) + (r.duration ? ' · ' + C.fmtDur(r.duration) : '') : 'File moved or deleted'}</small><span class="rc-x" data-tip="Remove from list">${C.icon('x')}</span></button>`);
       card.onclick = async (e) => {
         if (e.target.closest('.rc-x')) { e.stopPropagation(); recents = recents.filter((x) => x.path !== r.path); await N.recentsSave(recents); renderRecents(); return; }

@@ -31,6 +31,20 @@ jobs:
           Copy-Item ffmpeg-tmp/*/bin/ffmpeg.exe vendor/ffmpeg/win32/
           Copy-Item ffmpeg-tmp/*/LICENSE.txt vendor/ffmpeg/win32/
 
+      - name: Windows test — Wi-Fi sessions, joining by IP, reconnect, firewall, audio tracks
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          npm i --no-save playwright-core@1.63.0
+          node tests/windows-smoke.js
+
+      - name: Remove the test firewall rule
+        if: always()
+        shell: pwsh
+        run: |
+          netsh advfirewall firewall delete rule name="Cutroom (live sessions)" | Out-Null
+          exit 0
+
       - name: Build installer
         run: npx electron-builder --win nsis --x64 --publish never
 

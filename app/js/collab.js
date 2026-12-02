@@ -90,6 +90,16 @@
       K.send({ t: 'rss', to: m.from, state: { clips: C.project.clips, tracks: C.project.tracks, trackOrder: C.project.trackOrder, markers: C.project.markers, media: C.project.media } });
     } else if (m.t === 'rss' && K.mode === 'guest' && m.to === myId) applyResync(m.state);
   });
+  K.reconnecting = false;
+  K.onMessage((m) => {
+    if (m.t === 'reconnecting' && K.mode === 'guest') { K.reconnecting = true; C.toast('Connection dropped — reconnecting…', 'info', 3000); C.emit('collab'); }
+    else if (m.t === 'rewelcome' && K.mode === 'guest') {
+      const w = m.welcome; myId = w.you; myColor = w.color; peers.clear(); for (const p of w.peers) peers.set(p.id, p);
+      K.reconnecting = false;
+      try { const st = (typeof w.state === 'string' ? JSON.parse(w.state) : w.state).project; applyResync(st); } catch (e) { console.warn(e); }
+      C.toast('Reconnected ✓', 'ok', 1800); C.emit('collab'); C.emit('peers');
+    }
+  });
   K.where = (m) => ({ photo: '🖼️ Photo editor', anim: '✏️ Animate', video: '🎬 Video editor' })[m || 'video'];
 
   K.onMessage((m) => {
@@ -119,7 +129,8 @@
       const mm = C.project.media[m.id]; const r = C.MR[m.id];
       if (mm && r && (r.status === 'missing' || r.status === 'error')) C.prepareMedia(mm);
     } else if (m.t === 'end') {
-      if (K.mode === 'guest') { C.toast('The host ended the session. You still have a copy — save it to keep it.', 'info', 6000); }
+      if (K.mode === 'guest') { C.toast(m.reason === 'lost' ? 'Lost the connection to the host and couldn’t reconnect. You still have a copy — save it to keep it.' : 'The host ended the session. You still have a copy — save it to keep it.', m.reason === 'lost' ? 'err' : 'info', 7000); }
+      K.reconnecting = false;
       K.mode = 'off'; peers.clear(); myId = null; C.emit('peers'); C.emit('collab');
     }
   });
@@ -130,7 +141,7 @@
   });
 
   K.host = async (name) => {
-    const r = await N.collabHost({ name, sessionName: C.project.name });
+    const r = await N.collabHost({ name, sessionName: C.project.name, open: K.lanOpen ? K.lanOpen() : true });
     if (!r.ok) { C.toast(r.error || 'Could not start session', 'err'); return false; }
     K.mode = 'host'; myId = 'host'; myColor = '#ff6b9a'; info = r; peers.clear();
     startSync();
@@ -172,8 +183,9 @@
   UI.open = async () => {
     if (K.mode !== 'off') return openSession();
     const name = await askName();
-    if (name) openStart(name);
+    if (name) UI.openStart(name);
   };
+  UI.openSession = () => openSession();
 
   // ---------- join codes: address + port + PIN packed into 12 characters ----------
   const ALPH = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -252,6 +264,7 @@
     return K.join({ address: target.address, port: target.port, pin: target.pin, name });
   };
 
+  UI.openStart = (n) => openStart(n);
   function openStart(name) {
     let sessions = [];
     const { el, close } = C.modal(`<div class="modal-head"><h2>${C.icon('users').replace('<svg', '<svg style="width:18px;height:18px;vertical-align:-3px;margin-right:6px;color:var(--accent)"')}Collaborate</h2><button class="icon-btn" data-close>${C.icon('x')}</button></div>
@@ -310,7 +323,8 @@
       const people = [{ name: (myName() || 'You') + ' (you)', color: myColor || colorFor(myName() || 'You'), mode: C.mode }, ...ps];
       body.innerHTML = `<div class="modal-head"><h2>${K.mode === 'host' ? 'Hosting live session' : 'Connected to ' + C.esc(info.hostName)}</h2><button class="icon-btn" data-x>${C.icon('x')}</button></div>
         <div class="modal-body">
-          ${K.mode === 'host' ? (() => { const codes = K.codes(); const net = K.netCode; return `<div class="code-hero"><div class="hint">${net ? '🌍 Join code — works from anywhere with internet' : K.netError ? 'Join code (same Wi-Fi only — internet unavailable)' : 'Setting up internet access…'}</div><div class="join-code ${net ? 'net' : ''}" id="cCodeBig">${net || (codes[0] ? codes[0].code : '—')}</div><button class="btn" id="cCopy">${C.icon('copy')}<span>Copy code</span></button></div>
+          ${K.mode === 'host' && UI.lanBlock ? UI.lanBlock(info) : ''}
+          ${K.mode === 'host' ? (() => { const codes = K.codes(); const net = K.netCode; return `<div class="code-hero"><div class="hint">${net ? '🌍 Not on the same Wi-Fi? This code works from anywhere with internet' : K.netError ? 'Join code (same Wi-Fi only — internet unavailable)' : 'Setting up internet access…'}</div><div class="join-code ${net ? 'net' : ''}" id="cCodeBig">${net || (codes[0] ? codes[0].code : '—')}</div><button class="btn" id="cCopy">${C.icon('copy')}<span>Copy code</span></button></div>
             <p class="hint" style="text-align:center;margin:10px 0 0">Friends open <b style="color:var(--text)">Collaborate</b> in Cutroom (or the home screen), enter this code and join you — ${net ? 'on any Wi-Fi, anywhere' : 'they need to be on your Wi-Fi'}.</p>
             ${net && codes.length ? `<details style="margin-top:8px"><summary class="hint" style="cursor:pointer;text-align:center">On the same Wi-Fi? Faster local code</summary><div style="display:grid;gap:6px;margin-top:8px">${codes.map((c) => `<div class="hint" style="text-align:center"><span class="kbd">${c.code}</span> <span>(${C.esc(c.name)})</span></div>`).join('')}</div></details>` : ''}${K.netError ? `<p class="hint" style="text-align:center;color:var(--danger)">Internet joining isn't available right now (${C.esc(K.netError)}). People on your Wi-Fi can still join.</p>` : ''}`; })() : `<p class="hint" style="margin-top:0">Edits you make are sent to everyone instantly. Media you import is uploaded to the session automatically.</p>`}
           <div class="collab-shared"><div><b>Work on anything together</b><span class="hint">Video edits sync live. In the 🖼️ Photo editor you share one image (perfect for thumbnails) — everyone sees each other's cursor and layers update as you work.</span></div>${C.photo && C.photo.doc ? `<button class="btn" id="cSharePhoto">${C.icon('photo')}<span>Share “${C.esc(C.photo.doc.name)}”</span></button>` : ''}</div>
@@ -319,6 +333,7 @@
         </div>
         <div class="modal-foot"><button class="btn danger" id="cEnd">${K.mode === 'host' ? 'End session' : 'Leave session'}</button>${K.mode === 'guest' ? `<button class="btn" id="cResync" data-tip="Fetch the host's latest copy of the edit">${C.icon('refresh')}<span>Re-sync</span></button>` : ''}<span style="flex:1"></span><button class="btn" id="cChat">💬 Chat</button><button class="btn primary" data-x>Keep editing</button></div>`;
       C.fillIcons(body);
+      if (UI.lanWire) UI.lanWire(body, render);
       body.querySelectorAll('[data-x]').forEach((b) => (b.onclick = close));
       const cp = body.querySelector('#cCopy');
       if (cp) cp.onclick = () => { navigator.clipboard.writeText(body.querySelector('#cCodeBig').textContent).then(() => C.toast('Join code copied — send it to your friends')); };

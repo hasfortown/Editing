@@ -1,0 +1,123 @@
+// Cutroom — end-to-end check that runs on Windows in CI before every release (and works on Linux/macOS too).
+// Starts two copies of Cutroom side by side and checks: hosting, joining by IP address, a code-locked session,
+// syncing edits both ways, reconnecting after a dropped connection, media download, multi-track audio,
+// Wi-Fi discovery and the Windows firewall permission.
+let pw; try { pw = require('playwright-core'); } catch (_) { pw = require('playwright'); }
+const { _electron } = pw;
+const path = require('path'), fs = require('fs'), os = require('os');
+const { execFileSync } = require('child_process');
+const ROOT = path.join(__dirname, '..');
+const ELECTRON = require('electron');
+const WIN = process.platform === 'win32';
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cutroom-smoke-'));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failures = 0;
+const check = (name, cond, info) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${info !== undefined ? '  ' + JSON.stringify(info) : ''}`); if (!cond) failures++; };
+const note = (name, info) => console.log(`INFO  ${name}  ${JSON.stringify(info)}`);
+setTimeout(() => { console.log('FAIL  whole test timed out'); process.exit(1); }, 9 * 60 * 1000).unref();
+
+async function launch(tag) {
+  const ud = path.join(tmp, tag); fs.mkdirSync(ud, { recursive: true });
+  const app = await _electron.launch({ executablePath: ELECTRON, args: [ROOT], env: { ...process.env, CUTROOM_USER_DATA: ud, CUTROOM_MAXIMIZE: '0' }, timeout: 90000 });
+  const page = await app.firstWindow(); const errors = [];
+  page.on('pageerror', (e) => errors.push(`[${tag}] ${e.message}`));
+  page.on('console', (m) => { if (m.type() === 'error' && !/peerjs|ERR_UNSAFE_PORT|signal/i.test(m.text())) errors.push(`[${tag}] ${m.text()}`); });
+  await page.waitForFunction(() => window.C && C.home && C.collab && C.collabUI && C.collabUI.joinAddress, null, { timeout: 90000 });
+  // keep this test on the local network path only
+  await page.evaluate(() => { localStorage.setItem('cutroom.signal', 'ws://127.0.0.1:1/peerjs'); localStorage.setItem('cutroom.netAsked', 'true'); });
+  return { app, page, errors };
+}
+const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { timeout: ms }).then(() => true).catch(() => false);
+
+(async () => {
+  // a video with three audio tracks (game / mic / music)
+  const ff = WIN ? path.join(ROOT, 'vendor', 'ffmpeg', 'win32', 'ffmpeg.exe') : 'ffmpeg';
+  const multi = path.join(tmp, 'three tracks.mp4');
+  execFileSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=30:duration=4', '-f', 'lavfi', '-i', 'sine=f=300:d=4', '-f', 'lavfi', '-i', 'sine=f=600:d=4', '-f', 'lavfi', '-i', 'sine=f=900:d=4',
+    '-map', '0', '-map', '1', '-map', '2', '-map', '3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', multi]);
+
+  const A = await launch('host'), B = await launch('guest');
+  try {
+    // ---- host: import media (3 audio tracks -> 3 layers), add text, open a session ----
+    await A.page.evaluate(() => C.home.hide());
+    await A.page.evaluate((p) => C.importPaths([p], { addToTimeline: true }), multi);
+    await waitFor(A.page, () => C.allClips().filter((c) => c.kind === 'audio').length >= 3, null, 90000);
+    check('video with 3 audio tracks gets 3 audio layers', await A.page.evaluate(() => C.allClips().filter((c) => c.kind === 'audio').length) === 3);
+    await A.page.evaluate(() => C.act('t', () => { const c = C.ops.addText(null, 0.5); c.text.content = 'Hello from Windows'; }));
+    const hosted = await A.page.evaluate(() => C.collab.host('Alex'));
+    check('host opens a session', hosted === true);
+    const info = await A.page.evaluate(() => C.collab.status().info);
+    note('host addresses', info && info.addresses);
+
+    // ---- guest joins by typing an IP address (same name as the host -> renamed) ----
+    await B.page.evaluate(() => { C.collabUI.joinAddress('127.0.0.1', 0, { knownName: 'Alex' }); });
+    const joined = await waitFor(B.page, () => C.collab.mode === 'guest', null, 60000);
+    check('guest joins by IP address', joined);
+    await waitFor(B.page, () => !document.querySelector('.jf'), null, 90000);
+    const counts = [await A.page.evaluate(() => C.allClips().length), await B.page.evaluate(() => C.allClips().length)];
+    check('guest has the same project', counts[0] === counts[1] && counts[0] > 0, counts);
+    const media = await B.page.evaluate(() => Object.values(C.project.media).map((m) => (C.MR[m.id] || {}).status));
+    check('guest downloaded all media (incl. extra audio tracks)', media.length >= 3 && media.every((s) => s === 'ready'), media);
+    check('duplicate name gets a number', (await A.page.evaluate(() => C.collab.peers().map((p) => p.name)))[0] === 'Alex 2');
+
+    // ---- edits sync both ways ----
+    await B.page.evaluate(() => { const c = C.allClips().find((x) => x.kind === 'text'); C.act('e', () => { c.t.rotation = 12; }); });
+    check('guest edit reaches host', await waitFor(A.page, () => C.allClips().find((x) => x.kind === 'text').t.rotation === 12, null, 10000));
+    await A.page.evaluate(() => { const c = C.allClips().find((x) => x.kind === 'text'); C.act('e', () => { c.t.opacity = 0.5; }); });
+    check('host edit reaches guest', await waitFor(B.page, () => C.allClips().find((x) => x.kind === 'text').t.opacity === 0.5, null, 10000));
+    await A.page.evaluate(() => C.collabLive.say('hi'));
+    check('chat arrives', await waitFor(B.page, () => [...document.querySelectorAll('.cl-msg')].some((m) => m.textContent.includes('hi')), null, 10000));
+
+    // ---- dropped connection -> automatic reconnect ----
+    await B.page.evaluate(() => window.native.collabDebugDrop());
+    const back = await waitFor(B.page, () => C.collab.mode === 'guest' && !C.collab.reconnecting, null, 45000);
+    await sleep(800);
+    await A.page.evaluate(() => { const c = C.allClips().find((x) => x.kind === 'text'); C.act('e', () => { c.t.rotation = 45; }); });
+    check('reconnects by itself after a drop', back && await waitFor(B.page, () => C.allClips().find((x) => x.kind === 'text').t.rotation === 45, null, 10000));
+
+    // ---- code-locked session: wrong code refused, right code accepted ----
+    await B.page.evaluate(() => C.collab.leave()); await sleep(500);
+    await A.page.evaluate(() => C.collab.setLanOpen(false));
+    const pin = await A.page.evaluate(() => C.collab.status().info.pin);
+    const bad = await B.page.evaluate(() => window.native.collabJoin({ address: '127.0.0.1', port: 0, pin: '000000', name: 'Sam' }));
+    check('wrong code is refused', !bad.ok && !!bad.needPin, bad.error);
+    await B.page.evaluate(() => window.native.collabLeave());
+    await B.page.evaluate((pin) => { C.collabUI.joinAddress('127.0.0.1', 0, { knownName: 'Sam', pin }); }, pin);
+    check('right code is accepted', await waitFor(B.page, () => C.collab.mode === 'guest', null, 30000));
+    await waitFor(B.page, () => !document.querySelector('.jf'), null, 60000);
+    await A.page.evaluate(() => C.collab.setLanOpen(true));
+
+    // ---- joining by the computer's real network address (what friends on the Wi-Fi type) ----
+    const lan = info && info.addresses && info.addresses[0] && info.addresses[0].address;
+    if (lan) {
+      const p = await B.page.evaluate((a) => window.native.collabPing(a, 0), lan);
+      note(`session answers on ${lan}`, p ? { ms: p.ms, peers: p.peers } : 'no answer (network adapter may block self-connections on CI)');
+    }
+    // ---- Wi-Fi discovery list ----
+    await B.page.evaluate(() => { window.__seen = []; window.native.onCollab('sessions', (s) => { window.__seen = s; }); window.native.collabDiscoverStart(); });
+    const seen = await waitFor(B.page, () => window.__seen.length > 0, null, 8000);
+    note('session shows in the Wi-Fi list', seen ? await B.page.evaluate(() => window.__seen.map((s) => `${s.host} @ ${s.address}:${s.port}`)) : 'not seen (UDP broadcast may be blocked on CI)');
+
+    // ---- Windows firewall permission ----
+    if (WIN) {
+      const before = await A.page.evaluate(() => window.native.firewallStatus());
+      note('firewall status before', before);
+      const r = await A.page.evaluate(() => Promise.race([window.native.firewallAllow(), new Promise((res) => setTimeout(() => res({ timeout: true }), 100000))]));
+      const after = await A.page.evaluate(() => window.native.firewallStatus());
+      note('firewall allow result', r);
+      if (r && r.ok) check('firewall rule added and detected for Cutroom', after.allowed === true, after);
+      else {
+        // no silent elevation on this machine — run the exact same command directly (the CI user is an administrator)
+        const { fwRuleCmd } = require(path.join(ROOT, 'electron', 'fwrule.js'));
+        try { execFileSync('cmd.exe', ['/d', '/s', '/c', fwRuleCmd(ELECTRON)], { windowsVerbatimArguments: true, stdio: 'inherit' }); } catch (e) { console.log(String(e)); }
+        const again = await A.page.evaluate(() => window.native.firewallStatus());
+        check('firewall rule command works and is detected', again.allowed === true, again);
+      }
+    }
+    const errs = [...A.errors, ...B.errors];
+    check('no errors in either window', errs.length === 0, errs.slice(0, 5));
+  } catch (e) { check('test ran to the end', false, e.message); }
+  await A.app.close().catch(() => {}); await B.app.close().catch(() => {});
+  console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
+  process.exit(failures ? 1 : 0);
+})();

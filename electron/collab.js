@@ -23,21 +23,21 @@ function lanAddresses() {
   return out;
 }
 
-function create({ send, userDir }) {
+function create({ send, userDir, version = '' }) {
   let hub = null;      // when hosting
   let client = null;   // when joined as guest
   let discovery = null;
   const sessions = new Map();
 
   // ---------------- HOST ----------------
-  async function host({ name, sessionName }) {
+  async function host({ name, sessionName, open = true }) {
     await leave();
     const sessionId = crypto.randomBytes(6).toString('hex');
     const pin = String(crypto.randomInt(100000, 999999));
     const cacheDir = path.join(userDir, 'collab', sessionId);
     await fsp.mkdir(cacheDir, { recursive: true });
     const h = {
-      sessionId, pin, name, sessionName, cacheDir,
+      sessionId, pin, name, sessionName, cacheDir, open: open !== false,
       clients: new Map(), // id -> {ws, name, color, ready, queue}
       media: new Map(),   // mediaId -> local path
       pendingState: new Map(),
@@ -48,7 +48,9 @@ function create({ send, userDir }) {
     const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 });
     server.on('upgrade', (req, socket, head) => {
       const u = new URL(req.url, 'http://x');
-      if (u.pathname !== '/ws' || u.searchParams.get('pin') !== h.pin) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
+      // like a Minecraft LAN world: with "open" on, anyone who can reach this computer joins without a code
+      const pinOk = u.searchParams.get('pin') === h.pin;
+      if (u.pathname !== '/ws' || (!pinOk && !h.open)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
       wss.handleUpgrade(req, socket, head, (ws) => onGuest(h, ws, u.searchParams.get('name') || 'Guest'));
     });
     let port = BASE_PORT;
@@ -62,7 +64,7 @@ function create({ send, userDir }) {
     try {
       const b = dgram.createSocket({ type: 'udp4', reuseAddr: true });
       b.bind(() => { try { b.setBroadcast(true); } catch (_) {} });
-      const msg = () => Buffer.from(JSON.stringify({ app: 'cutroom', v: 1, id: sessionId, port, host: name, session: sessionName, computer: os.hostname(), peers: h.clients.size }));
+      const msg = () => Buffer.from(JSON.stringify({ app: 'cutroom', v: 1, id: sessionId, port, host: name, session: sessionName, computer: os.hostname(), peers: h.clients.size, open: h.open, version }));
       const tick = () => {
         const m = msg();
         try { b.send(m, DISCOVERY_PORT, '255.255.255.255'); } catch (_) {}
@@ -74,8 +76,9 @@ function create({ send, userDir }) {
       tick(); h.beaconTimer = setInterval(tick, 1500); h.beacon = b;
     } catch (_) {}
     hub = h;
-    return { ok: true, port, pin, sessionId, addresses: lanAddresses() };
+    return { ok: true, port, pin, sessionId, open: h.open, addresses: lanAddresses() };
   }
+  function setOpen(v) { if (hub) hub.open = !!v; return !!(hub && hub.open); }
 
   function broadcast(h, msg, exceptId = null) {
     const s = JSON.stringify(msg);
@@ -121,13 +124,16 @@ function create({ send, userDir }) {
   function onGuest(h, ws, name) {
     const id = crypto.randomBytes(4).toString('hex');
     const color = COLORS[h.colorIdx++ % COLORS.length];
-    const c = { ws, name: name.slice(0, 40), color, ready: false, queue: [] };
+    let nm = String(name || 'Guest').slice(0, 40).trim() || 'Guest';
+    const taken = new Set([String(h.name).toLowerCase(), ...[...h.clients.values()].map((x) => x.name.toLowerCase())]);
+    if (taken.has(nm.toLowerCase())) { let i = 2; while (taken.has(`${nm} ${i}`.toLowerCase())) i++; nm = `${nm} ${i}`; }
+    const c = { ws, name: nm, color, ready: false, queue: [] };
     h.clients.set(id, c);
     // ask the host renderer for the current state
     const reqId = crypto.randomBytes(4).toString('hex');
     h.pendingState.set(reqId, (state) => {
       const peers = [{ id: 'host', name: h.name, color: COLORS[0] }, ...[...h.clients].filter(([k]) => k !== id).map(([k, v]) => ({ id: k, name: v.name, color: v.color }))];
-      ws.send(JSON.stringify({ t: 'welcome', you: id, color, sessionId: h.sessionId, state, peers, hostName: h.name }));
+      ws.send(JSON.stringify({ t: 'welcome', you: id, yourName: c.name, color, sessionId: h.sessionId, state, peers, hostName: h.name, token: h.pin, version, open: h.open, sessionName: h.sessionName }));
       c.ready = true;
       for (const q of c.queue) ws.send(q);
       c.queue = [];
@@ -148,6 +154,10 @@ function create({ send, userDir }) {
 
   async function handleHttp(h, req, res) {
     const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/info') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify({ app: 'cutroom', session: h.sessionName, host: h.name, computer: os.hostname(), peers: h.clients.size + 1, open: h.open, version, port: h.port }));
+    }
     if (u.searchParams.get('pin') !== h.pin) { res.writeHead(401); return res.end(); }
     const m = /^\/media\/([\w-]+)$/.exec(u.pathname);
     if (!m) { res.writeHead(404); return res.end(); }
@@ -178,29 +188,84 @@ function create({ send, userDir }) {
   }
 
   // ---------------- GUEST ----------------
-  async function join({ address, port, pin, name }) {
-    await leave();
-    return await new Promise((resolve) => {
-      const url = `ws://${address}:${port}/ws?pin=${encodeURIComponent(pin)}&name=${encodeURIComponent(name)}`;
-      const ws = new WebSocket(url, { handshakeTimeout: 6000, maxPayload: 64 * 1024 * 1024 });
-      let settled = false;
-      const done = (r) => { if (!settled) { settled = true; resolve(r); } };
-      ws.on('unexpected-response', (_req, res) => done({ ok: false, error: res.statusCode === 401 ? 'Wrong PIN' : 'Host refused the connection (' + res.statusCode + ')' }));
-      ws.on('error', (e) => done({ ok: false, error: 'Could not reach host: ' + (e.code || e.message) }));
-      ws.on('message', (data) => {
-        let m; try { m = JSON.parse(data.toString()); } catch (_) { return; }
-        if (m.t === 'welcome') {
-          client = { ws, address, port, pin, sessionId: m.sessionId, cacheDir: path.join(userDir, 'collab', m.sessionId) };
-          fs.mkdirSync(client.cacheDir, { recursive: true });
-          done({ ok: true, welcome: m });
-          return;
-        }
-        send('collab:message', m);
+  const hostPart = (a) => (String(a).includes(':') && !String(a).startsWith('[') ? `[${a}]` : a);
+  // ask a computer whether it's running a Cutroom session (and how fast it answers)
+  function httpInfo(address, port, timeout = 1500) {
+    return new Promise((resolve) => {
+      const t0 = Date.now(); let s = '';
+      const req = http.get({ host: String(address).replace(/^\[|\]$/g, ''), port, path: '/info', timeout }, (res) => {
+        if (res.statusCode !== 200) { res.resume(); return resolve(null); }
+        res.on('data', (d) => { s += d; if (s.length > 20000) req.destroy(); });
+        res.on('end', () => { try { const j = JSON.parse(s); resolve(j && j.app === 'cutroom' ? Object.assign(j, { address, port: j.port || port, ms: Date.now() - t0 }) : null); } catch (_) { resolve(null); } });
       });
-      ws.on('close', () => { if (client && client.ws === ws) { client = null; send('collab:message', { t: 'end' }); } done({ ok: false, error: 'Connection closed' }); });
-      setTimeout(() => done({ ok: false, error: 'Timed out waiting for host' }), 15000);
+      req.on('timeout', () => { req.destroy(); resolve(null); });
+      req.on('error', () => resolve(null));
     });
   }
+  async function findServer(address, port) {
+    if (port) return httpInfo(address, port, 3000);
+    const first = await httpInfo(address, BASE_PORT, 3000); if (first) return first;
+    const rest = await Promise.all(Array.from({ length: 19 }, (_, i) => httpInfo(address, BASE_PORT + 1 + i, 2000)));
+    return rest.find(Boolean) || null;
+  }
+  function connectWs({ address, port, pin, name }) {
+    return new Promise((resolve) => {
+      const url = `ws://${hostPart(address)}:${port}/ws?pin=${encodeURIComponent(pin || '')}&name=${encodeURIComponent(name)}`;
+      let ws; try { ws = new WebSocket(url, { handshakeTimeout: 8000, maxPayload: 256 * 1024 * 1024 }); } catch (e) { return resolve({ ok: false, error: 'Bad address: ' + e.message }); }
+      let settled = false, sink = null; const early = [];
+      const to = setTimeout(() => fail({ ok: false, error: 'The host did not answer in time' }), 25000);
+      const fail = (r) => { if (settled) return; settled = true; clearTimeout(to); try { ws.terminate(); } catch (_) {} resolve(r); };
+      ws.on('unexpected-response', (_q, res) => fail(res.statusCode === 401 ? { ok: false, needPin: true, error: 'This session needs a join code' } : { ok: false, error: 'The host refused the connection (' + res.statusCode + ')' }));
+      ws.on('error', (e) => fail({ ok: false, error: 'Could not reach the host (' + (e.code || e.message) + ')' }));
+      ws.on('close', () => fail({ ok: false, error: 'The host closed the connection' }));
+      ws.on('message', (data) => {
+        let m; try { m = JSON.parse(data.toString()); } catch (_) { return; }
+        if (!settled) { if (m.t === 'welcome') { settled = true; clearTimeout(to); ws.setSink = (f) => { sink = f; early.splice(0).forEach(f); }; resolve({ ok: true, ws, welcome: m }); } return; }
+        if (sink) sink(m); else early.push(m);
+      });
+    });
+  }
+  function attach(cl) {
+    const ws = cl.ws; ws.removeAllListeners('close'); ws.removeAllListeners('error'); ws.on('error', () => {});
+    ws.setSink((m) => { if (m.t === 'end') cl.ended = true; send('collab:message', m); });
+    // heartbeat: notice a dead Wi-Fi link within a few seconds instead of minutes
+    cl.alive = true; ws.on('pong', () => { cl.alive = true; });
+    clearInterval(cl.ka); cl.ka = setInterval(() => { if (!cl.alive) { try { ws.terminate(); } catch (_) {} return; } cl.alive = false; try { ws.ping(); } catch (_) {} }, 4000);
+    ws.on('close', () => {
+      clearInterval(cl.ka); if (client !== cl || cl.ws !== ws) return;
+      if (cl.leaving) return;
+      if (cl.ended) { client = null; return; }
+      reconnect(cl);
+    });
+  }
+  async function reconnect(cl) {
+    send('collab:message', { t: 'reconnecting' });
+    const until = Date.now() + 90000;
+    while (Date.now() < until && client === cl && !cl.leaving) {
+      await new Promise((s) => setTimeout(s, 1500));
+      if (client !== cl || cl.leaving) return;
+      const info = await httpInfo(cl.address, cl.port, 2500); if (!info) continue;
+      const r = await connectWs({ address: cl.address, port: cl.port, pin: cl.pin, name: cl.name });
+      if (client !== cl || cl.leaving) { if (r.ok) try { r.ws.close(); } catch (_) {} return; }
+      if (r.ok) { cl.ws = r.ws; cl.ended = false; cl.pin = r.welcome.token || cl.pin; attach(cl); send('collab:message', { t: 'rewelcome', welcome: r.welcome }); return; }
+      if (r.needPin) break;
+    }
+    if (client === cl && !cl.leaving) { client = null; send('collab:message', { t: 'end', reason: 'lost' }); }
+  }
+  async function join({ address, port, pin, name }) {
+    await leave();
+    address = String(address || '').trim(); if (!address) return { ok: false, error: 'Enter the host’s address' };
+    const info = await findServer(address, port ? +port : 0);
+    if (!info) return { ok: false, unreachable: true, error: `No Cutroom session found at ${address}${port ? ':' + port : ''}` };
+    if (!info.open && !pin) return { ok: false, needPin: true, info, error: 'This session needs a join code' };
+    const r = await connectWs({ address, port: info.port, pin, name });
+    if (!r.ok) return Object.assign(r, { info });
+    const cl = { ws: r.ws, address, port: info.port, pin: r.welcome.token || pin, name: r.welcome.yourName || name, sessionId: r.welcome.sessionId, cacheDir: path.join(userDir, 'collab', r.welcome.sessionId) };
+    fs.mkdirSync(cl.cacheDir, { recursive: true });
+    client = cl; attach(cl);
+    return { ok: true, welcome: r.welcome, info };
+  }
+  const debugDrop = () => { if (client) try { client.ws.terminate(); } catch (_) {} return !!client; };
 
   function fetchMedia({ id, ext }) {
     if (!client) return Promise.resolve({ ok: false, error: 'Not connected' });
@@ -256,7 +321,7 @@ function create({ send, userDir }) {
       try { h.wss.close(); } catch (_) {}
       await new Promise((r) => h.server.close(() => r()));
     }
-    if (client) { const c = client; client = null; try { c.ws.close(); } catch (_) {} }
+    if (client) { const c = client; c.leaving = true; clearInterval(c.ka); client = null; try { c.ws.close(); } catch (_) {} }
     return true;
   }
 
@@ -305,10 +370,11 @@ function create({ send, userDir }) {
 
   return {
     rtcOpen, rtcIn, rtcClose, rtcMediaPath, rtcCachePath, rtcMediaSaved,
-    host, join, leave, sendMsg, fetchMedia, upload, discoverStart, discoverStop,
+    host, join, leave, sendMsg, fetchMedia, upload, discoverStart, discoverStop, setOpen, debugDrop,
+    ping: (address, port) => findServer(address, port ? +port : 0),
     provideState: (reqId, state) => { if (!hub) return; const f = hub.pendingState.get(reqId); if (f) { hub.pendingState.delete(reqId); f(state); } },
     registerMedia: (id, p) => { if (hub && p) hub.media.set(id, p); },
-    info: () => ({ hosting: !!hub, joined: !!client, port: hub ? hub.port : null, pin: hub ? hub.pin : null, addresses: lanAddresses(), peers: hub ? hub.clients.size : null }),
+    info: () => ({ hosting: !!hub, joined: !!client, port: hub ? hub.port : null, pin: hub ? hub.pin : null, open: hub ? hub.open : null, addresses: lanAddresses(), peers: hub ? hub.clients.size : null, reconnecting: false }),
   };
 }
 

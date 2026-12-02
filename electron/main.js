@@ -124,6 +124,8 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
 }
 
+// separate profile folders (used by the Windows test run to start two copies side by side)
+if (process.env.CUTROOM_USER_DATA) app.setPath('userData', process.env.CUTROOM_USER_DATA);
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) { app.quit(); }
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
@@ -456,7 +458,7 @@ ipcMain.handle('export:audio', async (e, opts) => {
 const collabMod = require('./collab');
 let collab = null;
 const sendToWin = (ch, ...a) => { if (win && !win.isDestroyed()) win.webContents.send(ch, ...a); };
-app.whenReady().then(() => { collab = collabMod.create({ send: sendToWin, userDir: userDir() }); });
+app.whenReady().then(() => { collab = collabMod.create({ send: sendToWin, userDir: userDir(), version: app.getVersion() }); });
 ipcMain.handle('collab:host', async (_e, o) => { try { return await collab.host(o); } catch (e) { return { ok: false, error: e.message }; } });
 ipcMain.handle('collab:join', async (_e, o) => collab.join(o));
 ipcMain.handle('collab:leave', async () => collab.leave());
@@ -468,6 +470,26 @@ ipcMain.handle('collab:fetchMedia', async (_e, o) => collab.fetchMedia(o));
 ipcMain.handle('collab:discoverStart', async () => collab.discoverStart());
 ipcMain.handle('collab:discoverStop', async () => collab.discoverStop());
 ipcMain.handle('collab:info', async () => collab.info());
+ipcMain.handle('collab:ping', async (_e, address, port) => collab.ping(address, port));
+ipcMain.handle('collab:setOpen', async (_e, v) => collab.setOpen(v));
+ipcMain.handle('collab:debugDrop', async () => collab.debugDrop());
+
+// ---------- Wi-Fi / firewall permission (Windows) — lets friends on the same network reach your session ----------
+const { FW_RULE, fwRuleCmd, fwElevated } = require('./fwrule');
+function fwRun(args) { return new Promise((res) => { require('child_process').execFile('netsh', args, { windowsHide: true, timeout: 8000 }, (err, out) => res({ err, out: String(out || '') })); }); }
+ipcMain.handle('net:firewallStatus', async () => {
+  if (process.platform !== 'win32') return { supported: false, allowed: true };
+  const r = await fwRun(['advfirewall', 'firewall', 'show', 'rule', `name=${FW_RULE}`, 'verbose']);
+  const exe = process.execPath.toLowerCase();
+  return { supported: true, allowed: !r.err && r.out.toLowerCase().includes(exe) };
+});
+ipcMain.handle('net:firewallAllow', async () => {
+  if (process.platform !== 'win32') return { ok: true, supported: false };
+  // one elevated step (Windows asks "Do you want to allow this app to make changes?") adds an inbound rule for Cutroom only
+  const code = await fwElevated(fwRuleCmd(process.execPath));
+  const st = await fwRun(['advfirewall', 'firewall', 'show', 'rule', `name=${FW_RULE}`]);
+  return { ok: !st.err && st.out.includes(FW_RULE), cancelled: code === 1223, supported: true };
+});
 ipcMain.handle('collab:rtcOpen', async (_e, name) => collab.rtcOpen(name));
 ipcMain.handle('collab:rtcIn', async (_e, vid, data) => { collab.rtcIn(vid, data); return true; });
 ipcMain.handle('collab:rtcClose', async (_e, vid) => { collab.rtcClose(vid); return true; });
@@ -594,7 +616,7 @@ app.whenReady().then(() => {
 // ---------- Recent projects ----------
 const recentsFile = () => path.join(userDir(), 'recents.json');
 ipcMain.handle('recents:load', async () => { try { return JSON.parse(await fsp.readFile(recentsFile(), 'utf8')); } catch (_) { return []; } });
-ipcMain.handle('recents:save', async (_e, list) => { await fsp.mkdir(userDir(), { recursive: true }); await fsp.writeFile(recentsFile(), JSON.stringify(list.slice(0, 24)), 'utf8'); return true; });
+ipcMain.handle('recents:save', async (_e, list) => { await fsp.mkdir(userDir(), { recursive: true }); await fsp.writeFile(recentsFile(), JSON.stringify(list.slice(0, 40)), 'utf8'); return true; });
 
 // ---------- LUT files ----------
 ipcMain.handle('lut:open', async () => {

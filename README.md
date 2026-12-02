@@ -9,6 +9,25 @@ A fast, clean multi-track video editor for Windows. It has a modern dark interfa
 3. Follow the setup wizard. It installs only for your user, so no admin rights are needed, and it adds Start Menu and desktop shortcuts.
 4. To uninstall, go to **Settings → Apps → Cutroom → Uninstall**.
 
+## What's new in 1.14
+
+- **📶 Wi-Fi sessions work like Minecraft LAN worlds:**
+  - **Hosting:** open **Collaborate → Open session**. Your computer's **IP address** (like `192.168.1.20`) is shown in big letters with a copy button.
+  - **Joining:** people on the same Wi-Fi see your session in the **On your Wi-Fi** list and join in one click. They can also **type your IP address**, either in Collaborate or in the box on the home screen. Computer names (like `DESKTOP-1234`) work too.
+  - **No code needed on your Wi-Fi** by default. Untick it to require the 6-digit code from your session window.
+  - Not on the same Wi-Fi? The **internet join code** still works from anywhere.
+- **🖥️ Saved servers:** every session you join is remembered, so you can rejoin in one click. Each one shows whether it's online, its ping, and how many people are in it. Remove one with ×.
+- **✅ Joining that just works:**
+  - A step-by-step join window shows each step: *Finding the session → Connecting → Opening the project → Getting the media*, with a progress bar.
+  - If something's wrong, it tells you exactly what to check and gives you a **Try again** button.
+  - **Dropped connections reconnect by themselves.** If your Wi-Fi blips, you rejoin the same session in seconds without losing your place.
+  - A stalled connection is noticed within about 8 seconds instead of minutes.
+  - Two people with the same name are told apart automatically (e.g. "Alex 2").
+  - The join window warns you if the host is on a different Cutroom version.
+- **🛡️ Asks for Wi-Fi access (Windows):** the first time you use Cutroom, it asks to be allowed on your network, so friends on your Wi-Fi can reach your sessions. Windows shows one permission box; choose **Yes**. Only Cutroom is allowed. If you skipped it, it asks again when you host, and there's an **Allow on my Wi-Fi** button in Collaborate.
+- **📂 Your previous files:** the home screen lists all your recent projects, up to 40, with **All / Video / Photo / Animate** filters and a count for each.
+- **🧪 Tested on Windows before every release:** a test now runs on a real Windows machine before each installer is published. It runs two copies of Cutroom side by side and checks hosting, joining by IP, the join code lock, syncing both ways, chat, reconnecting, media download, multi-track audio, and the firewall permission.
+
 ## What's new in 1.13
 
 - **🔪 Blade snaps to the playhead:**

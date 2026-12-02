@@ -1184,3 +1184,43 @@ body.scrubbing, body.scrubbing * { cursor: ew-resize !important; user-select: no
 .title-wrap { overflow: hidden; }
 .project-name { flex: 0 1 260px; min-width: 90px; }
 .save-state { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+
+/* ---------- v1.14: Wi-Fi sessions (LAN like Minecraft), join flow, previous files ---------- */
+.modal.wide .mp-grid, .mp-grid { display: grid; grid-template-columns: 1fr 1.25fr; gap: 16px; margin-top: 14px; }
+.fw-row { display: flex; align-items: center; gap: 10px; justify-content: space-between; margin-top: 12px; padding: 8px 12px; border-radius: 9px; background: var(--bg-2); border: 1px solid var(--line-2); font-size: 12.5px; }
+.fw-row.warn { border-color: rgba(255,181,71,.45); background: rgba(255,181,71,.08); margin-top: 10px; }
+.srv-list { display: grid; gap: 6px; max-height: 210px; overflow-y: auto; }
+.srv { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; background: var(--bg-2); border: 1px solid var(--line-2); transition: border-color .15s ease, transform .12s ease; }
+.srv:hover { border-color: var(--accent); }
+.srv-ico { font-size: 20px; width: 26px; text-align: center; }
+.srv-main { flex: 1; min-width: 0; display: grid; } .srv-main b, .srv-main small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .srv-main small { color: var(--text-3, #8b93a3); font-size: 11.5px; }
+.srv-st { font-size: 11.5px; white-space: nowrap; } .srv-on { color: #3ee08f; } .srv-off { color: #8b93a3; }
+.srv-x svg { width: 14px; height: 14px; }
+.srv-empty { padding: 6px 2px; }
+.lan-hero { text-align: center; padding: 14px; border-radius: 12px; background: linear-gradient(180deg, rgba(25,211,197,.10), rgba(25,211,197,.03)); border: 1px solid rgba(25,211,197,.3); margin-bottom: 12px; }
+.lan-addr { font: 700 30px var(--mono, monospace); letter-spacing: .02em; margin: 6px 0 4px; color: var(--text); user-select: all; }
+.lan-more { margin-bottom: 4px; } .lan-acts { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 8px; flex-wrap: wrap; }
+.jf { display: grid; gap: 10px; min-width: 420px; }
+.jf-step { display: grid; grid-template-columns: 22px 1fr; align-items: center; column-gap: 8px; opacity: .45; transition: opacity .2s ease; }
+.jf-step.run, .jf-step.ok, .jf-step.err { opacity: 1; }
+.jf-step i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-2); grid-row: span 2; box-sizing: border-box; }
+.jf-step.run i { border-color: var(--accent); border-right-color: transparent; animation: jfSpin .8s linear infinite; }
+.jf-step.ok i { border-color: #3ee08f; background: #3ee08f; box-shadow: inset 0 0 0 3px var(--panel, #161920); }
+.jf-step.err i { border-color: var(--danger, #ff5470); background: var(--danger, #ff5470); }
+.jf-step small { grid-column: 2; color: var(--text-3, #8b93a3); font-size: 11.5px; min-height: 0; }
+.jf-step small:empty { display: none; }
+.jf-bar { grid-column: 2; height: 4px; border-radius: 2px; background: var(--bg-2); overflow: hidden; margin-top: 4px; display: none; }
+.jf-step[data-s=media].run .jf-bar, .jf-step[data-s=media].ok .jf-bar { display: block; }
+.jf-bar div { height: 100%; width: 0; background: var(--accent); transition: width .3s ease; }
+.jf-err { padding: 10px 12px; border-radius: 9px; background: rgba(255,84,112,.08); border: 1px solid rgba(255,84,112,.35); font-size: 12.5px; }
+.jf-tips { margin: 8px 0 0 18px; padding: 0; line-height: 1.6; color: var(--text-2); }
+.jf-pin input.bad { border-color: var(--danger, #ff5470); }
+@keyframes jfSpin { to { transform: rotate(360deg); } }
+.cl-dock.reconnecting .cl-live { color: #ffb547; } .cl-dock.reconnecting .cl-live i { background: #ffb547; }
+.rc-tabs { display: inline-flex; gap: 4px; margin-left: auto; }
+.home-recent h3 { display: flex; align-items: center; gap: 8px; }
+.rc-tabs button { border: 1px solid var(--line-2); background: transparent; color: var(--text-2); border-radius: 99px; padding: 3px 10px; font: 600 11.5px var(--font); cursor: pointer; transition: all .15s ease; text-transform: none; letter-spacing: 0; }
+.rc-tabs button:hover { color: var(--text); border-color: var(--accent); }
+.rc-tabs button.on { background: var(--accent); border-color: var(--accent); color: #001b19; }
+.rc-tabs button i { font-style: normal; opacity: .7; margin-left: 5px; font-size: 10.5px; }
+.modal [hidden] { display: none !important; }
