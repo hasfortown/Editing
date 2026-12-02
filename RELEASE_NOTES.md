@@ -1,7 +1,25 @@
 ## Download
-Click **Cutroom-Setup-1.12.0.exe** under *Assets* below, then run it. It updates your existing install.
+Click **Cutroom-Setup-1.13.0.exe** under *Assets* below, then run it. It updates your existing install.
 If Windows SmartScreen says "Windows protected your PC", click **More info → Run anyway**.
-**Collaborating?** Both people need 1.9 for the internet connection fixes.
+**Collaborating?** Everyone in a session should update to 1.13 for chat, cursors and auto re-sync.
+
+## What's new in 1.13
+
+- **🔪 Blade snaps to the playhead:**
+  - With the blade tool, move near the white playhead line and the cut jumps onto it. The cut line turns white and says *playhead*, so you know you'll cut exactly there. Hold Shift to cut freely.
+  - A video and its linked audio layers are now **cut together**, by the blade and by S/split. Hold Alt to cut only the clip you click. The right-hand pieces stay linked to each other.
+- **🎚️ Every audio track, on its own layer:**
+  - Videos with several audio tracks (OBS, game and screen recordings, cameras with a separate mic) now show **all of them**. For example, game audio, mic, and music each get their own linked audio layer when you add the video.
+  - Each track also appears in Media so you can use it alone. Tracks named in the file keep their names.
+- **🤝 Collaboration upgrades:**
+  - **Live dock** on the Player during a session, showing who's here.
+  - **Session chat:** press Enter, or click 💬. Messages pop up for everyone.
+  - **Emoji reactions** that float up on everyone's Player.
+  - **Live cursors:** see where the others are pointing on the Player.
+  - **See what others selected:** their clips are outlined in their colour on your Player.
+  - **Follow mode:** click someone's avatar to follow their playhead and selection. Click the banner or press Esc to stop.
+  - **Self-healing sync:** everyone's copy is checked against the host every few seconds. If one ever drifts out of step, it re-syncs automatically. Guests also have a **Re-sync** button in the session window.
+  - The top bar no longer overlaps the LIVE indicator.
 
 ## What's new in 1.12
 

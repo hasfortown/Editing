@@ -67,6 +67,29 @@
   C.on('change', (i) => { if (K.mode !== 'off' && i.source !== 'remote') flush(); });
   const presence = C.throttle(() => { if (K.mode !== 'off') K.send({ t: 'presence', playhead: C.UI.playhead, selection: [...C.selection], mode: C.mode || 'video' }); }, 150);
   C.on('time', presence); C.on('select', presence); C.on('modeChanged', presence); C.on('collab', () => setTimeout(presence, 300));
+  // ---------- staying in sync: the host shares a fingerprint of the edit; a guest that drifts re-syncs itself ----------
+  const stable = (v) => (v && typeof v === 'object' ? (Array.isArray(v) ? '[' + v.map(stable).join(',') + ']' : '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}') : JSON.stringify(v === undefined ? null : v));
+  const fnv = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); };
+  K.fingerprint = () => fnv(stable({ clips: C.project.clips, tracks: C.project.tracks, order: C.project.trackOrder }));
+  let miss = 0, lastRs = 0; K.resyncs = 0;
+  setInterval(() => { if (K.mode === 'host' && peers.size && !C._txn) K.send({ t: 'hash', h: K.fingerprint() }); }, 6000);
+  K.resync = (why = 'manual') => { if (K.mode !== 'guest') return; lastRs = Date.now(); K.send({ t: 'rsq', why }); };
+  function applyResync(st) {
+    const target = C.deep(C.project); target.clips = st.clips || {}; target.tracks = st.tracks || {}; target.trackOrder = st.trackOrder || Object.keys(target.tracks); if (st.markers) target.markers = st.markers;
+    for (const id in st.media || {}) if (!target.media[id]) target.media[id] = st.media[id];
+    const d = C.diff(C.project, target); K.resyncs++;
+    lastSynced = C.deep(target); pendingOwn.clear(); miss = 0;
+    if (d) { const fresh = d.media ? Object.keys(d.media).filter((id) => d.media[id] && !C.project.media[id]) : []; C.applyRemote(d); for (const id of fresh) C.prepareMedia(C.project.media[id]); C.toast('Re-synced with the host', 'info', 1600); }
+  }
+  K.onMessage((m) => {
+    if (m.t === 'hash' && K.mode === 'guest') {
+      if (pendingOwn.size || C._txn) return;
+      if (m.h === K.fingerprint()) { miss = 0; return; }
+      if (++miss >= 2 && Date.now() - lastRs > 20000) K.resync('drift');
+    } else if (m.t === 'rsq' && K.mode === 'host') {
+      K.send({ t: 'rss', to: m.from, state: { clips: C.project.clips, tracks: C.project.tracks, trackOrder: C.project.trackOrder, markers: C.project.markers, media: C.project.media } });
+    } else if (m.t === 'rss' && K.mode === 'guest' && m.to === myId) applyResync(m.state);
+  });
   K.where = (m) => ({ photo: '🖼️ Photo editor', anim: '✏️ Animate', video: '🎬 Video editor' })[m || 'video'];
 
   K.onMessage((m) => {
@@ -294,11 +317,13 @@
           <div class="section-title" style="margin-top:18px"><span>People (${people.length})</span></div>
           <div style="display:grid;gap:8px">${people.map((p) => `<div style="display:flex;align-items:center;gap:10px"><span style="width:28px;height:28px;border-radius:50%;background:${p.color};color:#000;display:grid;place-items:center;font-weight:700">${C.esc((p.name || '?')[0].toUpperCase())}</span><span>${C.esc(p.name)}<small class="muted" style="display:block;font-size:11px">${K.where(p.mode)}</small></span>${p.playhead != null && (p.mode || 'video') === 'video' ? `<span class="muted" style="margin-left:auto;font-family:var(--mono);font-size:11.5px">${C.fmtTC(p.playhead, C.fps())}</span>` : ''}</div>`).join('')}</div>
         </div>
-        <div class="modal-foot"><button class="btn danger" id="cEnd">${K.mode === 'host' ? 'End session' : 'Leave session'}</button><button class="btn primary" data-x>Keep editing</button></div>`;
+        <div class="modal-foot"><button class="btn danger" id="cEnd">${K.mode === 'host' ? 'End session' : 'Leave session'}</button>${K.mode === 'guest' ? `<button class="btn" id="cResync" data-tip="Fetch the host's latest copy of the edit">${C.icon('refresh')}<span>Re-sync</span></button>` : ''}<span style="flex:1"></span><button class="btn" id="cChat">💬 Chat</button><button class="btn primary" data-x>Keep editing</button></div>`;
       C.fillIcons(body);
       body.querySelectorAll('[data-x]').forEach((b) => (b.onclick = close));
       const cp = body.querySelector('#cCopy');
       if (cp) cp.onclick = () => { navigator.clipboard.writeText(body.querySelector('#cCodeBig').textContent).then(() => C.toast('Join code copied — send it to your friends')); };
+      const rs = body.querySelector('#cResync'); if (rs) rs.onclick = () => { K.resync('manual'); C.toast('Asking the host for the latest edit…', 'info', 1500); };
+      body.querySelector('#cChat').onclick = () => { close(); C.collabLive && C.collabLive.toggleChat(true); };
       body.querySelector('#cEnd').onclick = async () => { const wasHost = K.mode === 'host'; await K.leave(); close(); C.toast(wasHost ? 'Session ended' : 'Left the session', 'info'); };
       const sh = body.querySelector('#cSharePhoto'); if (sh) sh.onclick = () => { if (C.photoSync && C.photo.doc) { C.photoSync.flush(true); C.toast(`Sharing “${C.photo.doc.name}” with everyone`, 'ok', 2000); } };
     };

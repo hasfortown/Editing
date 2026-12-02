@@ -140,10 +140,11 @@
       const clipE = C.UI.tool === 'blade' ? e.target.closest('.clip') : null;
       if (!clipE) { if (line) line.style.display = 'none'; return; }
       const c = C.getClip(clipE.dataset.clip); if (!c) return;
-      let t = C.tl.timeAt(e.clientX); if (Math.abs(t - C.UI.playhead) * C.UI.pps < 8) t = C.UI.playhead; t = C.snapTime(C.clamp(t, c.start, C.clipEnd(c)));
+      const t = C.tl.bladeTime(e, c);
       if (!line) { line = C.h('<div class="blade-line"><span></span></div>'); }
       if (line.parentNode !== clipE) clipE.appendChild(line);
-      line.style.display = 'block'; line.style.left = (t - c.start) * C.UI.pps + 'px'; line.querySelector('span').textContent = C.fmtTC(t, C.fps());
+      line.classList.toggle('on-ph', !!C.tl.bladeOnPlayhead);
+      line.style.display = 'block'; line.style.left = (t - c.start) * C.UI.pps + 'px'; line.querySelector('span').textContent = (C.tl.bladeOnPlayhead ? '⇥ playhead  ' : '') + C.fmtTC(t, C.fps());
     });
     tracks.addEventListener('pointerleave', () => { if (line) line.style.display = 'none'; });
   }
@@ -153,11 +154,15 @@
   C.cutting.setSplitAudio = (v) => { C.cutting.splitAudio = v; try { localStorage.setItem('cutroom.splitAudio', v ? '1' : '0'); } catch (_) {} C.toast(v ? 'New video clips put their sound on a separate audio layer' : 'New video clips keep their sound inside the video clip', 'info', 2500); };
   const baseAdd = C.addMediaClip;
   C.addMediaClip = (mediaId, start, trackId = null) => {
-    const c = baseAdd(mediaId, start, trackId); if (!c || c.kind !== 'video' || !C.cutting.splitAudio) return c;
+    const c = baseAdd(mediaId, start, trackId); if (!c || c.kind !== 'video') return c;
     const m = C.project.media[mediaId]; if (!m || !m.hasAudio) return c;
-    const a = C.makeClip({ kind: 'audio', mediaId, name: c.name + ' (audio)', start: c.start, duration: c.duration, in: c.in, speed: c.speed, volume: c.volume, fadeIn: c.fadeIn, fadeOut: c.fadeOut, muted: c.muted });
-    a.trackId = C.findSpace('audio', a.start, a.duration); C.project.clips[a.id] = a;
-    c.audioDetached = true; const g = C.uid('g_'); c.group = g; a.group = g;
+    const extra = C.audioTracksOf ? C.audioTracksOf(m).filter((k) => C.MR[k.id] && C.MR[k.id].status === 'ready') : [];
+    if (!C.cutting.splitAudio && !extra.length) return c;
+    const g = c.group || C.uid('g_'); const names = m.audioNames || [];
+    const mk = (mid, name) => { const a = C.makeClip({ kind: 'audio', mediaId: mid, name, start: c.start, duration: c.duration, in: c.in, speed: c.speed, volume: c.volume, fadeIn: c.fadeIn, fadeOut: c.fadeOut, muted: c.muted }); a.trackId = C.findSpace('audio', a.start, a.duration); C.project.clips[a.id] = a; a.group = g; return a; };
+    if (C.cutting.splitAudio) { mk(mediaId, c.name + (extra.length ? ` · ${names[0] || 'Audio 1'}` : ' (audio)')); c.audioDetached = true; }
+    for (const k of extra) mk(k.id, c.name + ` · ${names[k.stream] || 'Audio ' + (k.stream + 1)}`);
+    c.group = g;
     return c;
   };
   O.unlinkAudio = (c) => { const g = c && c.group; if (!g) return; C.act('Unlink audio', () => { for (const x of C.allClips()) if (x.group === g) x.group = null; }); C.toast('Video and audio unlinked — move them separately', 'ok', 1800); };

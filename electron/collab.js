@@ -105,8 +105,14 @@ function create({ send, userDir }) {
       broadcast(h, out, echo ? null : fromId);
       if (echo || fromId !== 'host') send('collab:message', out);
     } else if (msg.t === 'chat') {
-      const c = fromId === 'host' ? { name: h.name } : h.clients.get(fromId);
-      const out = { t: 'chat', from: fromId, name: c ? c.name : 'Guest', text: String(msg.text || '').slice(0, 500) };
+      const c = fromId === 'host' ? { name: h.name, color: COLORS[0] } : h.clients.get(fromId);
+      const out = { t: 'chat', from: fromId, name: c ? c.name : 'Guest', color: c ? c.color : '#fff', text: String(msg.text || '').slice(0, 500), at: Date.now() };
+      broadcast(h, out, fromId);
+      if (fromId !== 'host') send('collab:message', out);
+    } else if (['cur', 'react', 'hash', 'rsq', 'rss', 'ping', 'pong'].includes(msg.t)) {
+      // live cursors, emoji reactions, consistency checks and re-sync — relayed with the sender's name & colour
+      const c = fromId === 'host' ? { name: h.name, color: COLORS[0] } : h.clients.get(fromId);
+      const out = Object.assign({}, msg, { from: fromId, name: c ? c.name : 'Guest', color: c ? c.color : '#fff' });
       broadcast(h, out, fromId);
       if (fromId !== 'host') send('collab:message', out);
     }

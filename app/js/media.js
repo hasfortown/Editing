@@ -65,6 +65,12 @@
     r.status = 'loading'; r.progress = 0; C.emit('mediaProgress', m.id);
     try {
       let p = C.mediaPath(m);
+      if (m.parentId && (!p || !(await window.native.exists(p)))) {
+        const par = C.project.media[m.parentId];
+        for (let i = 0; i < 600 && par && C.MR[par.id] && !['ready', 'error', 'missing'].includes(C.MR[par.id].status); i++) await new Promise((res) => setTimeout(res, 200));
+        const pp = par && C.mediaPath(par);
+        if (pp && (await window.native.exists(pp))) { r.status = 'extracting'; C.emit('mediaProgress', m.id); const x = await window.native.extractAudio(pp, m.stream); if (x && x.ok) { p = x.path; r.localPath = p; } }
+      }
       if (!p || !(await window.native.exists(p))) {
         if (C.collab && C.collab.canFetch() && !C.localImports.has(m.id)) {
           r.status = 'downloading'; C.emit('mediaProgress', m.id);
@@ -81,6 +87,8 @@
       if (info.width) { meta.width = info.width; meta.height = info.height; }
       meta.hasAudio = info.hasAudio;
       meta.hasVideo = info.hasVideo;
+      const streams = info.audioStreams || [];
+      if (streams.length > 1 && !m.parentId) { meta.audioTracks = streams.length; meta.audioNames = streams.map((s, i) => s.name || (s.lang ? `Audio ${i + 1} (${s.lang})` : `Audio ${i + 1}`)); }
       if (info.fps) meta.fps = info.fps;
       const kind = meta.kind || m.kind;
 
@@ -107,6 +115,7 @@
       // apply meta without polluting undo history
       Object.assign(C.project.media[m.id] || m, meta);
       if (C._txn && C._txn.media[m.id]) Object.assign(C._txn.media[m.id], meta);
+      if (meta.audioTracks > 1 && kind === 'video') await prepareAudioTracks(m, p, meta);
       r.status = 'ready'; r.progress = 1;
       C.emit('mediaProgress', m.id); C.emit('media'); C.emit('change', { source: 'meta' });
       if (meta.hasAudio) {
@@ -120,6 +129,26 @@
       return false;
     }
   };
+
+  // a video with several audio tracks: each extra track becomes its own audio media item (and its own layer)
+  C.audioTracksOf = (m) => Object.values(C.project.media).filter((x) => x.parentId === m.id).sort((a, b) => a.stream - b.stream);
+  async function prepareAudioTracks(m, p, meta) {
+    const r = mr(m.id); r.status = 'extracting'; C.emit('mediaProgress', m.id);
+    const kids = [];
+    for (let i = 1; i < meta.audioTracks; i++) {
+      let kid = Object.values(C.project.media).find((x) => x.parentId === m.id && x.stream === i);
+      if (!kid) {
+        const x = await window.native.extractAudio(p, i); if (!x || !x.ok) { console.warn('audio track', i, x && x.error); continue; }
+        kid = { id: C.uid('m_'), name: `${m.name.replace(/\.[^.]+$/, '')} · ${meta.audioNames[i]}`, kind: 'audio', path: x.path, ext: 'm4a', duration: meta.duration || 0, width: 0, height: 0, hasAudio: true, hasVideo: false, size: 0, addedAt: Date.now(), parentId: m.id, stream: i };
+        // like metadata, this isn't an undo step
+        C.project.media[kid.id] = kid; if (C._txn) C._txn.media[kid.id] = C.deep(kid);
+        C.localImports && C.localImports.add(kid.id);
+      }
+      kids.push(kid);
+    }
+    await Promise.all(kids.map((k) => (C.MR[k.id] && C.MR[k.id].status === 'ready' ? true : C.prepareMedia(k))));
+    if (kids.length) C.toast(`${m.name}: ${meta.audioTracks} audio tracks found — each gets its own layer`, 'ok', 2600);
+  }
 
   const seekTo = (el, t) => new Promise((res) => {
     const to = setTimeout(res, 3000);

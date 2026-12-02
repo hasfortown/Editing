@@ -9,6 +9,24 @@ A fast, clean multi-track video editor for Windows. It has a modern dark interfa
 3. Follow the setup wizard. It installs only for your user, so no admin rights are needed, and it adds Start Menu and desktop shortcuts.
 4. To uninstall, go to **Settings → Apps → Cutroom → Uninstall**.
 
+## What's new in 1.13
+
+- **🔪 Blade snaps to the playhead:**
+  - With the blade tool, move near the white playhead line and the cut jumps onto it. The cut line turns white and says *playhead*, so you know you'll cut exactly there. Hold Shift to cut freely.
+  - A video and its linked audio layers are now **cut together**, by the blade and by S/split. Hold Alt to cut only the clip you click. The right-hand pieces stay linked to each other.
+- **🎚️ Every audio track, on its own layer:**
+  - Videos with several audio tracks (OBS, game and screen recordings, cameras with a separate mic) now show **all of them**. For example, game audio, mic, and music each get their own linked audio layer when you add the video.
+  - Each track also appears in Media so you can use it alone. Tracks named in the file keep their names.
+- **🤝 Collaboration upgrades:**
+  - **Live dock** on the Player during a session, showing who's here.
+  - **Session chat:** press Enter, or click 💬. Messages pop up for everyone.
+  - **Emoji reactions** that float up on everyone's Player.
+  - **Live cursors:** see where the others are pointing on the Player.
+  - **See what others selected:** their clips are outlined in their colour on your Player.
+  - **Follow mode:** click someone's avatar to follow their playhead and selection. Click the banner or press Esc to stop.
+  - **Self-healing sync:** everyone's copy is checked against the host every few seconds. If one ever drifts out of step, it re-syncs automatically. Guests also have a **Re-sync** button in the session window.
+  - The top bar no longer overlaps the LIVE indicator.
+
 ## What's new in 1.12
 
 - **🎨 Copy & paste style:** press **Ctrl+Alt+C** on a clip, select other clips, then press **Ctrl+Alt+V**. A checklist lets you choose what to copy:

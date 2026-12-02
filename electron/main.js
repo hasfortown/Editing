@@ -164,6 +164,15 @@ function parseProbe(text) {
     if (f) out.fps = parseFloat(f[1]);
   }
   out.hasAudio = /Stream #\d+:\d+[^:]*: Audio:/.test(text);
+  // every audio stream (games, OBS and cameras often record several: game, mic, music…)
+  out.audioStreams = []; const blocks = text.split(/\n(?=\s*Stream #)/);
+  for (const b of blocks) {
+    const a = /^\s*Stream #\d+:\d+(?:\[[^\]]*\])?(?:\((\w+)\))?[^:]*: Audio: (\w+)/.exec(b); if (!a) continue;
+    const meta = b.split('\n').slice(1).join('\n');
+    const title = (/^\s*title\s*:\s*(.+)$/m.exec(meta) || [])[1], handler = (/^\s*handler_name\s*:\s*(.+)$/m.exec(meta) || [])[1];
+    const name = (title || (handler && !/^(Sound|Audio)Handler$|^Core Media|^GPAC|^ISO Media|^Mainconcept|^L-SMASH/i.test(handler.trim()) ? handler : '') || '').trim();
+    out.audioStreams.push({ codec: a[2], lang: a[1] && a[1] !== 'und' ? a[1] : '', name });
+  }
   return out;
 }
 
@@ -296,6 +305,25 @@ ipcMain.handle('media:proxy', async (e, p, id) => {
     },
   });
   if (r.code !== 0) { try { await fsp.unlink(tmp); } catch (_) {} return { ok: false, error: r.err.slice(-600) }; }
+  await fsp.rename(tmp, out);
+  return { ok: true, path: out };
+});
+
+// pull one audio stream out of a video into its own file, so every audio track can be its own timeline layer
+const tracksDir = () => path.join(userDir(), 'audio-tracks');
+ipcMain.handle('media:extractAudio', async (_e, p, index) => {
+  await fsp.mkdir(tracksDir(), { recursive: true });
+  const st = await fsp.stat(p);
+  const hash = crypto.createHash('sha1').update(p + ':' + st.size + ':' + st.mtimeMs).digest('hex').slice(0, 16);
+  const out = path.join(tracksDir(), `${hash}_a${index}.m4a`);
+  try { await fsp.access(out); return { ok: true, path: out }; } catch (_) {}
+  const probe = parseProbe((await runFFmpeg(['-hide_banner', '-i', p])).err);
+  const s = probe.audioStreams[index]; if (!s) return { ok: false, error: 'No such audio track' };
+  const tmp = out + '.part.m4a';
+  const codec = s.codec === 'aac' ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-b:a', '256k'];
+  let r = await runFFmpeg(['-hide_banner', '-y', '-i', p, '-map', `0:a:${index}`, '-vn', ...codec, '-movflags', '+faststart', tmp]);
+  if (r.code !== 0 && s.codec === 'aac') r = await runFFmpeg(['-hide_banner', '-y', '-i', p, '-map', `0:a:${index}`, '-vn', '-c:a', 'aac', '-b:a', '256k', tmp]);
+  if (r.code !== 0) { try { await fsp.unlink(tmp); } catch (_) {} return { ok: false, error: r.err.slice(-400) }; }
   await fsp.rename(tmp, out);
   return { ok: true, path: out };
 });

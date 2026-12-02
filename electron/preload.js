@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('native', {
   openPath: (p) => ipcRenderer.invoke('shell:openPath', p),
   info: () => ipcRenderer.invoke('app:info'),
   probe: (p) => ipcRenderer.invoke('media:probe', p),
+  extractAudio: (p, index) => ipcRenderer.invoke('media:extractAudio', p, index),
   proxy: (p, id) => ipcRenderer.invoke('media:proxy', p, id),
   onProxyProgress: (cb) => ipcRenderer.on('media:proxyProgress', (_e, id, v) => cb(id, v)),
   waveform: (p) => ipcRenderer.invoke('media:waveform', p),

@@ -342,6 +342,15 @@
     const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
     addEventListener('pointermove', move); addEventListener('pointerup', up);
   }
+  // where the blade cuts: jumps onto the playhead (the white line) when you're close to it, else snaps to edges/markers
+  T.BLADE_MAGNET = 18;
+  T.bladeTime = (e, c) => {
+    let t = T.timeAt(e.clientX); const ph = C.UI.playhead;
+    const onPh = !e.shiftKey && ph > c.start + 1e-4 && ph < C.clipEnd(c) - 1e-4 && Math.abs(t - ph) * C.UI.pps <= T.BLADE_MAGNET;
+    if (onPh) t = ph; else if (!e.shiftKey) t = snapScrub(t);
+    t = C.snapTime(C.clamp(t, c.start, C.clipEnd(c)));
+    T.bladeOnPlayhead = onPh; return t;
+  };
   function snapScrub(t) {
     const th = 6 / C.UI.pps;
     let best = t, bd = th;
@@ -370,8 +379,10 @@
     if (tr && tr.locked) { C.toast('Track is locked', 'info', 1500); return; }
     e.preventDefault();
     if (C.UI.tool === 'blade') {
-      const t = C.snapTime(e.shiftKey ? T.timeAt(e.clientX) : snapScrub(T.timeAt(e.clientX)));
-      C.act('Blade cut', () => C.ops.split(c, t));
+      const t = T.bladeTime(e, c);
+      // linked clips (a video and its audio layers) are cut together, unless Alt is held
+      const linked = c.group && !e.altKey ? C.allClips().filter((x) => x.id !== c.id && x.group === c.group && t > x.start + 1e-4 && t < C.clipEnd(x) - 1e-4) : [];
+      C.act('Blade cut', () => O.regroup([c, ...linked].map((x) => O.split(x, t))));
       return;
     }
     if (e.target.classList.contains('tr-badge')) { C.select([c.id]); C.emit('inspectTab', 'transition'); return; }
@@ -751,12 +762,14 @@
     C.project.clips[b.id] = b;
     return b;
   };
+  // the right-hand pieces of a split stay linked to each other, but not to the left-hand pieces
+  O.regroup = (pieces) => { const map = {}; for (const b of pieces) if (b && b.group) b.group = map[b.group] = map[b.group] || C.uid('g_'); return pieces; };
   O.splitAtPlayhead = () => {
     const t = C.snapTime(C.UI.playhead);
     let targets = C.selectedClips().filter((c) => t > c.start && t < C.clipEnd(c));
     if (!targets.length) targets = C.allClips().filter((c) => t > c.start && t < C.clipEnd(c) && !C.project.tracks[c.trackId].locked);
     if (!targets.length) { C.toast('Move the playhead over a clip to split', 'info'); return; }
-    C.act('Split', () => { const nw = []; for (const c of targets) { const b = O.split(c, t); if (b) nw.push(b.id); } C.select(nw.length ? nw : []); });
+    C.act('Split', () => { const nw = []; for (const c of targets) { const b = O.split(c, t); if (b) nw.push(b); } O.regroup(nw); C.select(nw.map((b) => b.id)); });
   };
   O.deleteSelected = (ripple = false) => {
     const sel = C.selectedClips().filter((c) => !C.project.tracks[c.trackId].locked);
