@@ -12,20 +12,32 @@ const WIN = process.platform === 'win32';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cutroom-smoke-'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
-const check = (name, cond, info) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${info !== undefined ? '  ' + JSON.stringify(info) : ''}`); if (!cond) failures++; };
+const T0 = Date.now(); const ts = () => ((Date.now() - T0) / 1000).toFixed(1).padStart(6) + 's';
+const check = (name, cond, info) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${ts()}  ${name}${info !== undefined ? '  ' + JSON.stringify(info) : ''}`); if (!cond) { failures++; if (diagHook) diagHook(name); } };
+let diagHook = null;
 const note = (name, info) => console.log(`INFO  ${name}  ${JSON.stringify(info)}`);
 setTimeout(() => { console.log('FAIL  whole test timed out'); process.exit(1); }, 9 * 60 * 1000).unref();
 
 async function launch(tag) {
   const ud = path.join(tmp, tag); fs.mkdirSync(ud, { recursive: true });
   const app = await _electron.launch({ executablePath: ELECTRON, args: [ROOT], env: { ...process.env, CUTROOM_USER_DATA: ud, CUTROOM_MAXIMIZE: '0' }, timeout: 90000 });
+  const proc = app.process(); const lines = [];
+  for (const st of [proc.stdout, proc.stderr]) st && st.on('data', (d) => { for (const l of String(d).split(/\r?\n/)) if (l.trim()) { lines.push(`[${tag} main ${ts()}] ${l}`); if (lines.length > 400) lines.shift(); } });
   const page = await app.firstWindow(); const errors = [];
+  page.on('console', (m) => { lines.push(`[${tag} page ${ts()}] ${m.type()}: ${m.text()}`); if (lines.length > 400) lines.shift(); });
   page.on('pageerror', (e) => errors.push(`[${tag}] ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error' && !/peerjs|ERR_UNSAFE_PORT|signal/i.test(m.text())) errors.push(`[${tag}] ${m.text()}`); });
   await page.waitForFunction(() => window.C && C.home && C.collab && C.collabUI && C.collabUI.joinAddress, null, { timeout: 90000 });
   // keep this test on the local network path only
   await page.evaluate(() => { localStorage.setItem('cutroom.signal', 'ws://127.0.0.1:1/peerjs'); localStorage.setItem('cutroom.netAsked', 'true'); });
-  return { app, page, errors };
+  return { app, page, errors, lines, tag };
+}
+async function diag(x) {
+  try {
+    const d = await Promise.race([x.page.evaluate(() => ({ mode: C.collab.mode, reconnecting: C.collab.reconnecting, peers: C.collab.peers().map((p) => p.name), media: Object.values(C.project.media).map((m) => ({ name: m.name, kind: m.kind, path: C.mediaPath(m), st: (C.MR[m.id] || {}).status, err: (C.MR[m.id] || {}).error, prog: (C.MR[m.id] || {}).progress })) })), new Promise((r) => setTimeout(() => r('page not answering'), 5000))]);
+    console.log(`DIAG  [${x.tag}] ${JSON.stringify(d)}`);
+  } catch (e) { console.log(`DIAG  [${x.tag}] evaluate failed: ${e.message}`); }
+  console.log(`DIAG  [${x.tag}] last log lines:\n` + x.lines.slice(-40).join('\n'));
 }
 const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { timeout: ms }).then(() => true).catch(() => false);
 
@@ -37,6 +49,7 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
     '-map', '0', '-map', '1', '-map', '2', '-map', '3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', multi]);
 
   const A = await launch('host'), B = await launch('guest');
+  let dumped = 0; diagHook = async () => { if (dumped++ < 2) { await diag(A); await diag(B); } };
   try {
     // ---- host: import media (3 audio tracks -> 3 layers), add text, open a session ----
     await A.page.evaluate(() => C.home.hide());
