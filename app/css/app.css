@@ -1224,3 +1224,11 @@ body.scrubbing, body.scrubbing * { cursor: ew-resize !important; user-select: no
 .rc-tabs button.on { background: var(--accent); border-color: var(--accent); color: #001b19; }
 .rc-tabs button i { font-style: normal; opacity: .7; margin-left: 5px; font-size: 10.5px; }
 .modal [hidden] { display: none !important; }
+/* live dots: a soft fade (cheap for the graphics card) instead of an expanding shadow */
+.live-pill i { box-shadow: none; animation: liveFade 2.4s ease-in-out infinite; will-change: opacity; }
+.cl-live i { animation: liveFade 2.4s ease-in-out infinite; will-change: opacity; }
+@keyframes liveFade { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .live-pill i, .cl-live i, .home-bg { animation: none !important; } }
+.live-pill i, .cl-live i { animation: none !important; box-shadow: 0 0 0 2px rgba(255,61,90,.25); }
+/* the home screen rests when nobody's using it */
+.home.home-idle .home-hero *, .home.home-idle .home-hero { animation-play-state: paused !important; }

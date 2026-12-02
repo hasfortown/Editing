@@ -157,6 +157,7 @@
   };
   K.afterWelcome = (w, inf) => {
     C.engine.pause();
+    if (C.home && C.home.visible()) C.home.hide();
     C.loadProjectData(w.state, null);
     C.UI.dirty = true;
     K.mode = 'guest'; myId = w.you; myColor = w.color; info = inf;

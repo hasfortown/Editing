@@ -57,7 +57,8 @@
       card.addEventListener('pointermove', (e) => { const r = card.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height; card.style.setProperty('--mx', x * 100 + '%'); card.style.setProperty('--my', y * 100 + '%'); card.style.setProperty('--rx', ((0.5 - y) * 7).toFixed(2) + 'deg'); card.style.setProperty('--ry', ((x - 0.5) * 9).toFixed(2) + 'deg'); });
       card.addEventListener('pointerleave', () => { card.style.setProperty('--rx', '0deg'); card.style.setProperty('--ry', '0deg'); });
     });
-    addEventListener('pointermove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.t = performance.now(); });
+    addEventListener('pointermove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.t = performance.now(); Hm._bgWake && Hm._bgWake(); });
+    addEventListener('focus', () => Hm._bgWake && Hm._bgWake()); document.addEventListener('visibilitychange', () => Hm._bgWake && Hm._bgWake());
     startTips();
     el.querySelector('#homeOpen').onclick = async () => {
       if (Hm.tab === 'photo') { Hm.hide(); C.setMode('photo'); C.photoPanels.openImage(); return; }
@@ -169,7 +170,7 @@
   Hm.hide = () => {
     if (!el.classList.contains('show')) return;
     el.classList.add('hide'); el.classList.remove('show');
-    setTimeout(() => { cancelAnimationFrame(raf); raf = null; C.engine.layout(); C.tl.render(); }, 450);
+    setTimeout(() => { cancelAnimationFrame(raf); raf = null; if (!el.classList.contains('show')) el.classList.remove('hide'); C.engine.layout(); C.tl.render(); }, 450);
   };
   Hm.visible = () => el && el.classList.contains('show');
 
@@ -195,8 +196,15 @@
     const arts = [...el.querySelectorAll('.ec-art')].map((c) => ({ c, x: c.getContext('2d'), kind: c.dataset.art }));
     const t0 = performance.now();
     cancelAnimationFrame(raf);
-    const loop = () => {
-      const dpr = Math.min(1.5, devicePixelRatio || 1);
+    let lastFrame = 0;
+    const loop = (now = performance.now()) => {
+      if (!el.classList.contains('show')) { raf = null; return; }
+      // ambient only: sleeps when the window isn't in use or the mouse has been still for a while (saves the graphics card)
+      const idle = document.hidden || !document.hasFocus() || now - Math.max(mouse.t, t0) > 15000;
+      if (idle) { raf = null; el.classList.add('home-idle'); Hm._bgWake = () => { if (!raf && el.classList.contains('show')) { el.classList.remove('home-idle'); raf = requestAnimationFrame(loop); } }; return; }
+      if (now - lastFrame < 33) { raf = requestAnimationFrame(loop); return; }
+      lastFrame = now;
+      const dpr = Math.min(1, devicePixelRatio || 1);
       const W = innerWidth, H = innerHeight;
       if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
       cx.setTransform(dpr, 0, 0, dpr, 0, 0);
