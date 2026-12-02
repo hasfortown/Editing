@@ -22,7 +22,7 @@ async function launch(tag) {
   const ud = path.join(tmp, tag); fs.mkdirSync(ud, { recursive: true });
   const app = await _electron.launch({ executablePath: ELECTRON, args: [ROOT], env: { ...process.env, CUTROOM_USER_DATA: ud, CUTROOM_MAXIMIZE: '0', CUTROOM_DEBUG: '1' }, timeout: 90000 });
   const proc = app.process(); const lines = [];
-  for (const st of [proc.stdout, proc.stderr]) st && st.on('data', (d) => { for (const l of String(d).split(/\r?\n/)) if (l.trim()) { if (/\[debug\]/.test(l)) console.log(`      [${tag} main ${ts()}] ${l}`); lines.push(`[${tag} main ${ts()}] ${l}`); if (lines.length > 400) lines.shift(); } });
+  for (const st of [proc.stdout, proc.stderr]) st && st.on('data', (d) => { for (const l of String(d).split(/\r?\n/)) if (l.trim()) { if (/\[debug\]/.test(l)) { console.log(`      [${tag} main ${ts()}] ${l}`); if (/stalled (\d{4,})ms/.test(l)) setTimeout(() => topProcs('stall'), 0); } lines.push(`[${tag} main ${ts()}] ${l}`); if (lines.length > 400) lines.shift(); } });
   const page = await app.firstWindow(); const errors = [];
   page.on('console', (m) => { lines.push(`[${tag} page ${ts()}] ${m.type()}: ${m.text()}`); if (lines.length > 400) lines.shift(); });
   page.on('pageerror', (e) => errors.push(`[${tag}] ${e.message}`));
@@ -32,7 +32,16 @@ async function launch(tag) {
   await page.evaluate(() => { localStorage.setItem('cutroom.signal', 'ws://127.0.0.1:1/peerjs'); localStorage.setItem('cutroom.netAsked', 'true'); });
   return { app, page, errors, lines, tag };
 }
+let lastTop = 0;
+function topProcs(why) {
+  if (!WIN || Date.now() - lastTop < 8000) return; lastTop = Date.now();
+  try {
+    const out = execFileSync('powershell.exe', ['-NoProfile', '-Command', "$a=Get-Process | Select Id,Name,CPU; Start-Sleep -Milliseconds 1500; $b=Get-Process | Select Id,Name,CPU,WorkingSet64; $b | %{ $o=$_; $p=$a | ?{$_.Id -eq $o.Id}; [pscustomobject]@{Name=$o.Name;Id=$o.Id;CpuPct=[math]::Round((($o.CPU-$p.CPU)/1.5)*100);MB=[math]::Round($o.WorkingSet64/1MB)} } | Sort CpuPct -Desc | Select -First 12 | Format-Table -AutoSize | Out-String -Width 200"], { encoding: 'utf8', timeout: 30000 });
+    console.log(`TOP   ${ts()}  (${why})\n` + out.trim().split(/\r?\n/).map((l) => '      ' + l).join('\n'));
+  } catch (e) { console.log('TOP   failed ' + e.message); }
+}
 async function diag(x) {
+  topProcs('diag ' + x.tag);
   const mainOk = await Promise.race([x.app.evaluate(() => 'main ok').catch((e) => 'main error ' + e.message), new Promise((r) => setTimeout(() => r('MAIN PROCESS NOT ANSWERING'), 5000))]);
   console.log(`DIAG  [${x.tag}] ${mainOk}`);
   const alive = await Promise.race([x.page.evaluate(() => 1).then(() => true), new Promise((r) => setTimeout(() => r(false), 4000))]);
