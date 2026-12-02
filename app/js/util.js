@@ -274,6 +274,22 @@ window.C = window.C || {};
   };
   document.addEventListener('input', (e) => { if (e.target.type === 'range') C.setRangeFill(e.target); });
 
+  // Re-render a panel without kicking the user out of the box they're typing in: the same field gets the
+  // cursor back, at the same spot, with what they typed.
+  C.keepFocus = (box, fn) => {
+    const a = document.activeElement;
+    if (!box || !a || a === document.body || !box.contains(a) || !(a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !['range', 'checkbox', 'radio', 'color', 'button', 'file'].includes(a.type)))) return fn();
+    const keyOf = (el) => { const row = el.closest('.row, .form-row'); const lab = row && row.querySelector('label'); return [el.tagName, el.dataset.o || el.dataset.k || el.id || el.name || el.getAttribute('placeholder') || el.className, lab ? lab.textContent : ''].join('|'); };
+    const k = keyOf(a), idx = [...box.querySelectorAll(a.tagName)].filter((x) => keyOf(x) === k).indexOf(a);
+    let s0 = null, s1 = null, dir; try { s0 = a.selectionStart; s1 = a.selectionEnd; dir = a.selectionDirection; } catch (_) {}
+    const val = a.value, scroll = a.scrollTop;
+    const r = fn();
+    if (box.contains(a) && document.activeElement === a) return r;
+    const cand = [...box.querySelectorAll(a.tagName)].filter((x) => keyOf(x) === k);
+    const el = cand[Math.max(0, Math.min(idx, cand.length - 1))];
+    if (el) { if (el.value !== val) el.value = val; el.focus({ preventScroll: true }); try { if (s0 != null) el.setSelectionRange(s0, s1, dir); } catch (_) {} el.scrollTop = scroll; }
+    return r;
+  };
   C.isTyping = () => {
     const a = document.activeElement;
     return a && (a.tagName === 'INPUT' && !['range', 'checkbox', 'color', 'button'].includes(a.type) || a.tagName === 'TEXTAREA' || a.isContentEditable || a.tagName === 'SELECT');

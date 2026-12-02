@@ -68,6 +68,17 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
     await A.page.evaluate(() => C.collabLive.say('hi'));
     check('chat arrives', await waitFor(B.page, () => [...document.querySelectorAll('.cl-msg')].some((m) => m.textContent.includes('hi')), null, 10000));
 
+    // ---- typing isn't interrupted: guest types into a text box (with pauses) while the host keeps editing ----
+    await B.page.evaluate(() => { const c = C.allClips().find((x) => x.kind === 'text'); C.select([c.id]); C.engine.seek(c.start + 0.2); C.emit('focusText'); });
+    await sleep(600);
+    const typer = (async () => { await B.page.keyboard.press('Control+a'); await B.page.keyboard.type('Typing while', { delay: 60 }); await sleep(1500); await B.page.keyboard.type(' you edit', { delay: 120 }); })();
+    for (let i = 0; i < 12; i++) { await A.page.evaluate((i) => { const c = C.allClips().find((x) => x.kind === 'text'); C.act('e', () => { c.t.x = 0.4 + i * 0.01; c.t.scale = 1 + i * 0.02; }); }, i); await sleep(250); }
+    await typer; await sleep(800);
+    const typed = await B.page.evaluate(() => { const a = document.activeElement; return { box: a && a.tagName === 'TEXTAREA' ? a.value : null, clip: C.allClips().find((x) => x.kind === 'text').text.content }; });
+    check('typing is never interrupted (pauses + someone else editing)', typed.box === 'Typing while you edit' && typed.clip === 'Typing while you edit', typed);
+    check('host sees the typed text', await waitFor(A.page, () => C.allClips().find((x) => x.kind === 'text').text.content === 'Typing while you edit', null, 10000));
+    await B.page.evaluate(() => document.activeElement && document.activeElement.blur());
+
     // ---- dropped connection -> automatic reconnect ----
     await B.page.evaluate(() => window.native.collabDebugDrop());
     const back = await waitFor(B.page, () => C.collab.mode === 'guest' && !C.collab.reconnecting, null, 45000);

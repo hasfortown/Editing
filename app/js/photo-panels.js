@@ -30,7 +30,11 @@
   const PP = (C.photoPanels = {});
   PP.init = () => {
     C.on('photo:change', C.throttle((info) => { renderLayers(); renderProps(info); renderHistory(); PU.updateStatus(); }, 60));
-    C.on('photo:focusText', () => { PP.tab = 'props'; renderProps({ structural: true }); setTimeout(() => { const t = C.$('#phProps textarea'); if (t) { t.focus(); t.select(); } }, 40); });
+    C.on('photo:focusText', () => {
+      PP.tab = 'props'; renderProps({ structural: true }); PP._typeUntil = Date.now() + 4000; PP._typedFresh = true;
+      const tryFocus = () => { const t = C.$('#phProps textarea'); if (t && document.activeElement !== t && !C.isTyping()) { t.focus(); t.select(); } };
+      [40, 120, 300, 600].forEach((ms) => setTimeout(tryFocus, ms));
+    });
     C.$$('#phSideTabs button').forEach((b) => (b.onclick = () => { PP.tab = b.dataset.t; renderProps({ structural: true }); }));
     C.$('#phEmpty').innerHTML = `<div class="ph-empty-card"><div class="ph-empty-ico">${C.icon('photo')}</div><h2>Photo editor</h2><p class="hint">Layers, masks, brushes, selections, layer styles, adjustments and filters.</p>
       <div class="ph-empty-acts"><button class="btn primary" data-a="new">${C.icon('plus')}<span>New image…</span></button><button class="btn" data-a="open">${C.icon('folder')}<span>Open image…</span></button><button class="btn" data-a="proj">${C.icon('layers')}<span>Open .cutphoto…</span></button><button class="btn" data-a="frame">${C.icon('film')}<span>Edit current video frame</span></button></div><p class="hint">Or drop an image anywhere here.</p></div>`;
@@ -115,7 +119,8 @@
 
   // ---------- properties ----------
   PP.tab = 'props';
-  function renderProps(info) {
+  function renderProps(info) { return C.keepFocus(C.$('#phProps'), () => renderPropsNow(info)); }
+  function renderPropsNow(info) {
     const box = C.$('#phProps'); if (!box) return;
     C.$$('#phSideTabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === PP.tab));
     if (PP.tab === 'history') { box.innerHTML = ''; box.appendChild(historyEl()); return; }
@@ -674,6 +679,10 @@
   PP.key = (e) => {
     if (C.mode !== 'photo') return false;
     const ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+    if (!ctrl && !e.altKey && e.key.length === 1 && PP._typeUntil > Date.now() && !C.isTyping()) {
+      const t = C.$('#phProps textarea');
+      if (t) { t.focus(); if (PP._typedFresh) t.select(); PP._typedFresh = false; return true; }
+    }
     if (ctrl) {
       const map = {
         z: () => (e.shiftKey ? P.doRedo() : P.doUndo()), y: P.doRedo, s: () => PP.save(e.shiftKey), o: () => PP.openImage(), n: () => (e.shiftKey ? P.doc && P.act('New layer', () => P.newRaster()) : PP.newDialog()),

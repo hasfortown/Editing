@@ -197,7 +197,7 @@
     if (A.playing) A.stop();
     if (A.tool === 'hand' || space || e.button === 1) { const o = { x: A.ox, y: A.oy, cx: e.clientX, cy: e.clientY }; return drag((m) => { A.ox = o.x + m.clientX - o.cx; A.oy = o.y + m.clientY - o.cy; needs = true; }); }
     if (A.tool === 'eyedrop') { const t = mk(1, 1); const x = t.getContext('2d'); x.translate(-p.x, -p.y); A.renderFrame(x, d.cur); const c = x.getImageData(0, 0, 1, 1).data; A.opts.color = '#' + [c[0], c[1], c[2]].map((v) => v.toString(16).padStart(2, '0')).join(''); buildTools(); return; }
-    if (A.tool === 'text') { A.act('Add text', () => { const L = A.addObject({ kind: 'text', text: 'Text', size: Math.round(d.h / 9), color: A.opts.color, font: 'Segoe UI' }, 'Text'); L.base.x = p.x; L.base.y = p.y; }); A.setTool('select'); setTimeout(() => { const t = side.querySelector('textarea'); t && (t.focus(), t.select()); }, 50); return; }
+    if (A.tool === 'text') { A.act('Add text', () => { const L = A.addObject({ kind: 'text', text: 'Text', size: Math.round(d.h / 9), color: A.opts.color, font: 'Segoe UI' }, 'Text'); L.base.x = p.x; L.base.y = p.y; }); A.setTool('select'); A.focusText(); return; }
     if (A.tool === 'select') return selectDown(e, p);
     const L = A.layer(); if (!L) return;
     if (L.type !== 'draw') { C.toast('Pick a drawing layer to draw on (or add one with + Drawing)', 'info'); return; }
@@ -378,7 +378,8 @@
 
   // ================= side panel =================
   let sideTab = 'props';
-  function renderSide() {
+  function renderSide() { return C.keepFocus(side, renderSideNow); }
+  function renderSideNow() {
     if (!side) return; const d = A.doc;
     side.innerHTML = `<div class="tabs"><button class="tab ${sideTab === 'props' ? 'on' : ''}" data-t="props">Properties</button><button class="tab ${sideTab === 'scene' ? 'on' : ''}" data-t="scene">Scene</button></div><div class="an-props"></div>`;
     side.querySelectorAll('.tab').forEach((b) => (b.onclick = () => { sideTab = b.dataset.t; renderSide(); }));
@@ -525,8 +526,19 @@
     ].map((m) => (m === '-' ? m : Object.assign(m, { disabled: !A.doc }))),
     layer: () => [{ label: 'New drawing layer', icon: 'brush', disabled: !A.doc, action: () => A.act('New drawing layer', () => A.addDrawLayer()) }, { label: 'New 3D layer (mannequin)', icon: 'cube', disabled: !A.doc, action: () => A.new3D(true) }, { label: 'Import 3D rig / model…', icon: 'import', disabled: !A.doc, action: async () => { const L = A.layer() && A.layer().type === '3d' ? A.layer() : await A.new3D(false); if (L) C.anim3d.importFile(L); } }, ...(A.doc ? objectMenu() : []), '-', { label: 'Delete layer', icon: 'trash', disabled: !A.layer(), action: () => A.removeLayer() }],
   };
+  // after you create text, keep the cursor in its text box (the side panel re-renders a few times right after)
+  A.focusText = () => {
+    A._typeUntil = Date.now() + 4000; A._typedFresh = true;
+    const tryFocus = () => { const t = side.querySelector('textarea[data-o=text]'); if (t && document.activeElement !== t && !C.isTyping()) { t.focus(); t.select(); } };
+    [0, 60, 150, 300, 600].forEach((ms) => setTimeout(tryFocus, ms));
+  };
   A.key = (e) => {
     if (C.mode !== 'anim') return false; const ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+    // typing straight after adding text goes into the text, not to tool shortcuts
+    if (!ctrl && !e.altKey && e.key.length === 1 && A._typeUntil > Date.now() && !C.isTyping()) {
+      const t = side.querySelector('textarea[data-o=text]');
+      if (t) { t.focus(); if (A._typedFresh) t.select(); A._typedFresh = false; return true; }
+    }
     if (ctrl) { const map = { c: A.copyFrame, v: A.pasteFrame, z: () => (e.shiftKey ? A.doRedo() : A.doUndo()), y: A.doRedo, s: () => A.save(e.shiftKey), o: () => A.open(), n: A.newDialog, e: A.exportDialog, d: A.duplicateFrameForward, '0': () => { A._fitted = false; A.fit(); }, '=': () => zoomAt(1.2), '+': () => zoomAt(1.2), '-': () => zoomAt(1 / 1.2), k: () => C.palette.open() }; if (map[k]) { e.preventDefault(); map[k](); return true; } return false; }
     if (C.isTyping() || !A.doc) return false;
     if (e.key === ' ') { e.preventDefault(); if (A.tool === 'hand' || e.repeat) return true; A.toggle(); return true; }

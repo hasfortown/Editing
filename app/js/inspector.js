@@ -15,7 +15,19 @@
     C.on('fadeLive', refresh);
     C.on('voiceReady', C.debounce(() => { if (tab === 'audio') I.render(true); }, 150));
     C.on('inspectTab', (t) => { if (t) tab = t; I.render(true); });
-    C.on('focusText', () => { tab = 'text'; I.render(true); setTimeout(() => { const ta = root.querySelector('textarea'); if (ta) { ta.focus(); ta.select(); } }, 30); });
+    C.on('focusText', () => {
+      tab = 'text'; I.render(true); I._typeUntil = Date.now() + 4000; I._typedFresh = true;
+      const tryFocus = () => { const ta = root.querySelector('textarea'); if (ta && document.activeElement !== ta && !C.isTyping()) { ta.focus(); ta.select(); } };
+      [30, 120, 300, 600].forEach((ms) => setTimeout(tryFocus, ms));
+    });
+    // clicking somewhere else ends the "type into the new text" window (in every editor)
+    addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('textarea')) return; I._typeUntil = 0; if (C.anim) C.anim._typeUntil = 0; if (C.photoPanels) C.photoPanels._typeUntil = 0; }, true);
+    // typing straight after adding text goes into the text box, never to shortcuts
+    addEventListener('keydown', (e) => {
+      if (C.mode !== 'video' || !(I._typeUntil > Date.now()) || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || C.isTyping()) return;
+      const ta = root.querySelector('textarea'); if (!ta) return;
+      e.stopImmediatePropagation(); ta.focus(); if (I._typedFresh) ta.select(); I._typedFresh = false;
+    }, true);
     C.on('collab', () => { if (!C.selection.size) I.render(true); });
     I.render();
   };
@@ -139,7 +151,8 @@
 
   // ---------- render ----------
   I.isTab = (t) => tab === t && C.selection.size === 1;
-  I.render = (force) => {
+  I.render = (force) => C.keepFocus(root, () => renderNow(force));
+  const renderNow = (force) => {
     const k = computeKey();
     if (!force && k === key && root.childElementCount) { refresh(); return; }
     const prevScroll = root.scrollTop;

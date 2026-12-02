@@ -19,6 +19,9 @@ If Windows SmartScreen says "Windows protected your PC", click **More info → R
   - Two people with the same name are told apart automatically (e.g. "Alex 2").
   - The join window warns you if the host is on a different Cutroom version.
 - **🛡️ Asks for Wi-Fi access (Windows):** the first time you use Cutroom, it asks to be allowed on your network, so friends on your Wi-Fi can reach your sessions. Windows shows one permission box; choose **Yes**. Only Cutroom is allowed. If you skipped it, it asks again when you host, and there's an **Allow on my Wi-Fi** button in Collaborate.
+- **⌨️ Typing is never interrupted:** fixed text boxes kicking you out after a letter or a short pause.
+  - The Animate, Photo, and Video panels keep your cursor in place while they update, even while someone else edits in a live session.
+  - Right after you create text (Animate or Photo text tool, or **T** in the video editor), whatever you type goes into the text, not to tool shortcuts.
 - **📂 Your previous files:** the home screen lists all your recent projects, up to 40, with **All / Video / Photo / Animate** filters and a count for each.
 - **🧪 Tested on Windows before every release:** a test now runs on a real Windows machine before each installer is published. It runs two copies of Cutroom side by side and checks hosting, joining by IP, the join code lock, syncing both ways, chat, reconnecting, media download, multi-track audio, and the firewall permission.
 
