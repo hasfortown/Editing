@@ -9,6 +9,7 @@ on:
 jobs:
   test:
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -35,9 +36,10 @@ jobs:
           npm i --no-save playwright-core@1.63.0
           node tests/windows-smoke.js
 
-      - name: Remove the test firewall rule
+      - name: Clean up after the test (firewall rule, leftover app processes)
         if: always()
         shell: pwsh
         run: |
           netsh advfirewall firewall delete rule name="Cutroom (live sessions)" | Out-Null
+          Get-Process electron, ffmpeg -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           exit 0
