@@ -13,14 +13,59 @@ const DISCOVERY_PORT = 47810;
 const BASE_PORT = 47811;
 const COLORS = ['#ff6b9a', '#ffb547', '#7c8cff', '#3ee08f', '#ff7a45', '#c77dff', '#4dd4ff', '#f5e04b'];
 
+// Virtual / VPN adapters (Hyper-V, WSL, VirtualBox, VMware, Docker, VPNs…) are rarely what a friend can reach.
+const VIRTUAL = /vEthernet|Hyper-V|WSL|VirtualBox|VMware|vmnet|vboxnet|Docker|veth|^br-|virbr|Loopback|Npcap|TAP|TUN|Tailscale|ZeroTier|Hamachi|Radmin|WireGuard|OpenVPN|NordLynx|Bluetooth|Teredo|isatap|utun|awdl|llw|Default Switch/i;
+let primaryIP = null; // the address this computer uses to reach the router (found by a UDP "connect", no packet is sent)
+function refreshPrimary() {
+  return new Promise((res) => {
+    try {
+      const s = dgram.createSocket('udp4'); const done = (v) => { try { s.close(); } catch (_) {} res(v); };
+      s.on('error', () => done(null));
+      s.connect(53, '8.8.8.8', () => { try { primaryIP = s.address().address; } catch (_) {} done(primaryIP); });
+      setTimeout(() => done(null), 1500);
+    } catch (_) { res(null); }
+  });
+}
+refreshPrimary();
+const kindOf = (name) => (/wi-?fi|wlan|wireless|^wl/i.test(name) ? 'Wi-Fi' : /ethernet|^eth|^en|lan/i.test(name) ? 'Ethernet' : 'Network');
 function lanAddresses() {
   const out = [];
   for (const [name, list] of Object.entries(os.networkInterfaces())) {
-    for (const a of list || []) if (a.family === 'IPv4' && !a.internal) out.push({ name, address: a.address });
+    for (const a of list || []) {
+      if (a.family !== 'IPv4' && a.family !== 4) continue; if (a.internal || /^169\.254\./.test(a.address)) continue;
+      out.push({ name, address: a.address, netmask: a.netmask, kind: kindOf(name), virtual: VIRTUAL.test(name), primary: a.address === primaryIP });
+    }
   }
-  // prefer typical home/office ranges first
-  out.sort((a, b) => (/^(192\.168|10\.|172\.)/.test(b.address) ? 1 : 0) - (/^(192\.168|10\.|172\.)/.test(a.address) ? 1 : 0));
+  const score = (a) => (a.primary ? 100 : 0) + (a.virtual ? -50 : 0) + (/^(192\.168|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a.address) ? 10 : 0) + (a.kind === 'Wi-Fi' || a.kind === 'Ethernet' ? 5 : 0);
+  out.sort((a, b) => score(b) - score(a));
   return out;
+}
+// every computer in my local network(s) — used to find sessions even when broadcast discovery is blocked
+function subnetHosts() {
+  const hosts = new Set();
+  for (const a of lanAddresses()) {
+    if (a.virtual) continue;
+    const ip = a.address.split('.').map(Number), mask = (a.netmask || '255.255.255.0').split('.').map(Number);
+    const bits = mask.reduce((n, m) => n + (m.toString(2).match(/1/g) || []).length, 0);
+    const prefix = Math.max(bits, 22); // scan at most a /22 (1022 addresses)
+    const ipN = ((ip[0] << 24) >>> 0) + (ip[1] << 16) + (ip[2] << 8) + ip[3];
+    const size = 2 ** (32 - prefix), base = (ipN & (~(size - 1) >>> 0)) >>> 0;
+    for (let i = 1; i < size - 1; i++) { const n = base + i; if (n === ipN) continue; hosts.add([n >>> 24, (n >> 16) & 255, (n >> 8) & 255, n & 255].join('.')); }
+  }
+  return [...hosts];
+}
+const isPrivate = (a) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(a);
+const sameSubnet = (addr) => lanAddresses().some((a) => { const m = (a.netmask || '255.255.255.0').split('.').map(Number), x = a.address.split('.').map(Number), y = String(addr).split('.').map(Number); return y.length === 4 && m.every((mm, i) => (x[i] & mm) === (y[i] & mm)); });
+// TCP knock: tells "nobody there / blocked" (timeout) apart from "computer there, nothing listening" (refused)
+function tcpProbe(address, port, timeout = 3000) {
+  return new Promise((res) => {
+    const net = require('net'); const t0 = Date.now(); let done = false;
+    const s = net.connect({ host: address, port });
+    const fin = (r) => { if (done) return; done = true; try { s.destroy(); } catch (_) {} res(Object.assign(r, { ms: Date.now() - t0 })); };
+    s.setTimeout(timeout, () => fin({ result: 'timeout' }));
+    s.on('connect', () => fin({ result: 'open' }));
+    s.on('error', (e) => fin({ result: e.code === 'ECONNREFUSED' ? 'refused' : /EHOSTUNREACH|ENETUNREACH|EADDRNOTAVAIL/.test(e.code) ? 'unreachable' : 'error', code: e.code }));
+  });
 }
 
 function create({ send, userDir, version = '' }) {
@@ -31,7 +76,7 @@ function create({ send, userDir, version = '' }) {
 
   // ---------------- HOST ----------------
   async function host({ name, sessionName, open = true }) {
-    await leave();
+    await leave(); await refreshPrimary();
     const sessionId = crypto.randomBytes(6).toString('hex');
     const pin = String(crypto.randomInt(100000, 999999));
     const cacheDir = path.join(userDir, 'collab', sessionId);
@@ -48,7 +93,7 @@ function create({ send, userDir, version = '' }) {
     const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 });
     server.on('upgrade', (req, socket, head) => {
       const u = new URL(req.url, 'http://x');
-      // like a Minecraft LAN world: with "open" on, anyone who can reach this computer joins without a code
+      // with "open" on, anyone on the network who can reach this computer joins without a code
       const pinOk = u.searchParams.get('pin') === h.pin;
       if (u.pathname !== '/ws' || (!pinOk && !h.open)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
       wss.handleUpgrade(req, socket, head, (ws) => onGuest(h, ws, u.searchParams.get('name') || 'Guest'));
@@ -73,7 +118,7 @@ function create({ send, userDir, version = '' }) {
           try { b.send(m, DISCOVERY_PORT, parts.join('.')); } catch (_) {}
         }
       };
-      tick(); h.beaconTimer = setInterval(tick, 1500); h.beacon = b;
+      let n = 0; tick(); h.beaconTimer = setInterval(() => { tick(); if (++n % 20 === 0) refreshPrimary(); }, 1500); h.beacon = b;
     } catch (_) {}
     hub = h;
     return { ok: true, port, pin, sessionId, open: h.open, addresses: lanAddresses() };
@@ -209,6 +254,29 @@ function create({ send, userDir, version = '' }) {
     const rest = await Promise.all(Array.from({ length: 19 }, (_, i) => httpInfo(address, BASE_PORT + 1 + i, 2000)));
     return rest.find(Boolean) || null;
   }
+  // look for sessions on every computer in my network (works even when broadcasts are blocked)
+  let scanning = null;
+  function scan() {
+    if (scanning) return scanning;
+    scanning = (async () => {
+      const list = subnetHosts(), found = []; let i = 0;
+      const worker = async () => { while (i < list.length) { const a = list[i++]; const r = await httpInfo(a, BASE_PORT, 900); if (r && !(hub && r.port === hub.port && lanAddresses().some((x) => x.address === a))) found.push(r); } };
+      await Promise.all(Array.from({ length: 96 }, worker));
+      return found;
+    })().finally(() => setTimeout(() => { scanning = null; }, 0));
+    return scanning;
+  }
+  // why can't I reach that address?
+  async function diagnose(address, port) {
+    const a = String(address).trim(); const p = +port || BASE_PORT;
+    const ipv4 = /^(\d{1,3}\.){3}\d{1,3}$/.test(a);
+    const mine = lanAddresses();
+    const out = { address: a, port: p, ipv4, mine: mine.map((x) => ({ address: x.address, name: x.name, kind: x.kind, virtual: x.virtual })), isPublic: ipv4 && !isPrivate(a), sameSubnet: ipv4 ? sameSubnet(a) : null, isSelf: mine.some((x) => x.address === a) || /^127\./.test(a) || /^localhost$/i.test(a) };
+    out.probe = await tcpProbe(a, p, 3500);
+    if (out.probe.result === 'open') { const info = await httpInfo(a, p, 4000); out.cutroom = !!info; out.info = info; }
+    return out;
+  }
+
   function connectWs({ address, port, pin, name }) {
     return new Promise((resolve) => {
       const url = `ws://${hostPart(address)}:${port}/ws?pin=${encodeURIComponent(pin || '')}&name=${encodeURIComponent(name)}`;
@@ -372,7 +440,8 @@ function create({ send, userDir, version = '' }) {
 
   return {
     rtcOpen, rtcIn, rtcClose, rtcMediaPath, rtcCachePath, rtcMediaSaved,
-    host, join, leave, sendMsg, fetchMedia, upload, discoverStart, discoverStop, setOpen, debugDrop,
+    host, join, leave, sendMsg, fetchMedia, upload, discoverStart, discoverStop, setOpen, debugDrop, scan, diagnose,
+    addresses: async () => { await refreshPrimary(); return lanAddresses(); },
     ping: (address, port) => findServer(address, port ? +port : 0),
     provideState: (reqId, state) => { if (!hub) return; const f = hub.pendingState.get(reqId); if (f) { hub.pendingState.delete(reqId); f(state); } },
     registerMedia: (id, p) => { if (hub && p) hub.media.set(id, p); },

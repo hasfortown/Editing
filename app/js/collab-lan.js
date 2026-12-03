@@ -1,5 +1,5 @@
-/* Cutroom — Wi-Fi sessions that work like Minecraft LAN worlds: host opens a session, people on the same network
-   see it in a list or type the host's IP address, and join in one click. Remembers servers you've joined,
+/* Cutroom — Wi-Fi sessions: the host opens a session, people on the same network see it in a list or type the
+   host's IP address, and join in one click. Remembers servers you've joined,
    shows a step-by-step join with clear fixes when something's wrong, and asks Windows for network access. */
 (function (C) {
   const N = window.native, K = C.collab, UI = C.collabUI;
@@ -25,7 +25,7 @@
   const isComputerName = (s) => /^[a-z][a-z0-9-]{1,62}$/i.test(String(s).trim());
   K.fmtAddress = (a, p) => (String(a).includes(':') ? `[${a}]` : a) + (p && p !== DEF_PORT ? ':' + p : '');
 
-  // ---------- saved servers (like Minecraft's server list) ----------
+  // ---------- saved sessions ----------
   K.servers = () => LS('cutroom.servers', []);
   const sameSrv = (a, b) => a.address === b.address && (a.port || 0) === (b.port || 0);
   const saveServer = (s) => SS('cutroom.servers', [s, ...K.servers().filter((x) => !sameSrv(x, s))].slice(0, 12));
@@ -33,10 +33,10 @@
 
   // ---------- Windows network (firewall) permission ----------
   UI.fw = { supported: false, allowed: true };
-  UI.checkFw = async () => { try { UI.fw = await N.firewallStatus(); } catch (_) {} return UI.fw; };
+  UI.checkFw = async (fresh) => { try { UI.fw = await N.firewallStatus(fresh); } catch (_) {} return UI.fw; };
   UI.allowFw = async () => {
     C.toast('Windows will ask for permission — choose “Yes”', 'info', 3500);
-    const r = await N.firewallAllow(); await UI.checkFw();
+    const r = await N.firewallAllow(); await UI.checkFw(true);
     if (UI.fw.allowed || r.ok) C.toast('Cutroom can now use your Wi-Fi ✓ Friends on your network can join you', 'ok', 3500);
     else if (r.cancelled) C.toast('Not allowed — friends on your Wi-Fi may not be able to reach you. You can allow it later in Collaborate.', 'info', 5000);
     else C.toast('Couldn’t change the firewall setting. Windows may ask again the first time you host — choose “Allow”.', 'err', 5000);
@@ -46,9 +46,9 @@
   UI.netPrompt = ({ hosting = false } = {}) => new Promise(async (resolve) => {
     const st = await UI.checkFw(); if (!st.supported || st.allowed) return resolve(true);
     const { el, close } = C.modal(`<div class="modal-head"><h2>📶 Let Cutroom use your Wi-Fi?</h2></div>
-      <div class="modal-body"><p style="margin-top:0">To edit together with people on the same Wi-Fi (like a Minecraft LAN world), Windows needs to let Cutroom accept connections on your network.</p>
-      <ul class="hint" style="margin:0 0 6px 18px;padding:0;line-height:1.6"><li>Only Cutroom is allowed — nothing else changes.</li><li>Windows will show a permission box — choose <b>Yes</b>.</li><li>You can change it any time in Windows Security → Firewall.</li></ul></div>
-      <div class="modal-foot"><button class="btn" data-a="no">${hosting ? 'Host anyway' : 'Not now'}</button><button class="btn primary" data-a="yes">Allow on my Wi-Fi</button></div>`, { onClose: () => resolve(UI.fw.allowed) });
+      <div class="modal-body"><p style="margin-top:0">${st.blocked ? '<b style="color:var(--danger)">Windows Firewall is blocking Cutroom</b>, so people on your Wi-Fi can’t join your sessions. ' : ''}To edit together with people on the same Wi-Fi, Windows needs to let Cutroom accept connections on your network.</p>
+      <ul class="hint" style="margin:0 0 6px 18px;padding:0;line-height:1.6"><li>Only Cutroom is allowed — nothing else changes. Any old “block” rules Windows made for Cutroom are removed.</li><li>Windows will show a permission box — choose <b>Yes</b>.</li><li>You can change it any time in Windows Security → Firewall.</li></ul></div>
+      <div class="modal-foot"><button class="btn" data-a="no">${hosting ? 'Host anyway' : 'Not now'}</button><button class="btn primary" data-a="yes">${st.blocked ? 'Fix connection' : 'Allow on my Wi-Fi'}</button></div>`, { onClose: () => resolve(UI.fw.allowed) });
     SS('cutroom.netAsked', true);
     el.querySelector('[data-a=no]').onclick = () => close();
     el.querySelector('[data-a=yes]').onclick = async () => { close(); await UI.allowFw(); };
@@ -61,6 +61,21 @@
       <li>Type the address exactly as it's shown on the host's screen (e.g. <span class="kbd">192.168.1.20</span>) — you typed <span class="kbd">${esc(addr)}</span>.</li>
       <li>The host should click <b>Allow on my Wi-Fi</b> in Collaborate (Windows firewall).</li>
       <li>Not on the same Wi-Fi? Use the <b>internet join code</b> from the host's session window instead.</li></ul>`;
+  // turn a network check into plain advice
+  const explain = (d, shown) => {
+    const mine = (d.mine || []).filter((x) => !x.virtual).map((x) => x.address);
+    if (d.isPublic && !d.sameSubnet) return `<b>${esc(shown)} is an internet address.</b> Typing an IP only works when you're on the same Wi-Fi. If your friend is somewhere else, ask for the <b>internet join code</b> from their session window and paste it below.`;
+    if (d.isSelf) return `<b>That's this computer's own address.</b> Type the address shown on your <b>friend's</b> screen.`;
+    if (d.probe && d.probe.result === 'refused') return `<b>Found ${esc(shown)}, but no session is open on it.</b> Ask your friend to click <b>Collaborate → Open session</b> and keep Cutroom open. If they have, check the address on their screen.`;
+    if (d.probe && d.probe.result === 'open' && !d.cutroom) return `<b>Something else answered at ${esc(shown)} — not Cutroom.</b> Check the address on your friend's screen.`;
+    if (d.sameSubnet === false) return `<b>You're on different networks.</b> Your computer is ${esc(mine[0] || '?')} but ${esc(shown)} isn't on the same network. One of you may be on a guest Wi-Fi, a phone hotspot or a VPN. Join the same Wi-Fi, or use the internet join code below.`;
+    if (d.probe && d.probe.result === 'unreachable') return `<b>No computer answers at ${esc(shown)}.</b> Check the address on your friend's screen and that you're both on the same Wi-Fi.`;
+    return `<b>${esc(shown)} didn't answer.</b> Usually one of these:<ul class="jf-tips">
+      <li><b>Windows Firewall on your friend's computer</b> is blocking Cutroom — they open their session window and click <b>Fix connection</b>.</li>
+      <li>Your router keeps devices apart (guest Wi-Fi or “AP isolation”) — use the internet join code below.</li>
+      <li>A VPN or a third-party antivirus firewall on either computer.</li></ul>`;
+  };
+  UI.explainJoin = explain;
   UI.joinAddress = async (address, port = 0, { pin = '', knownName = null, label = null } = {}) => {
     if (K.mode !== 'off') { if (!(await C.confirm('Leave current session?', 'You are already in a session.', 'Leave'))) return false; await K.leave(); }
     const name = knownName || await UI.askName('Join session'); if (!name) return false;
@@ -75,22 +90,31 @@
           <div class="jf-step" data-s="media"><i></i><span>Getting the media</span><small></small><div class="jf-bar"><div></div></div></div>
           <div class="jf-pin" hidden><p class="hint" style="margin:0 0 6px"></p><div style="display:flex;gap:8px"><input class="text-input" maxlength="20" placeholder="6-digit code from the host" spellcheck="false"><button class="btn primary">Join</button></div></div>
           <div class="jf-err" hidden></div>
+          <div class="jf-alt" hidden><p class="hint" style="margin:0 0 6px">Have the internet join code? It works from any network.</p><div style="display:flex;gap:8px"><input class="text-input" maxlength="40" placeholder="Internet join code" spellcheck="false"><button class="btn primary">Join with code</button></div></div>
         </div>
         <div class="modal-foot"><button class="btn" data-a="cancel">Cancel</button><span style="flex:1"></span><button class="btn" data-a="retry" hidden>${C.icon('refresh')}<span>Try again</span></button><button class="btn primary" data-a="go" hidden>Start editing</button></div>`,
       { dismissable: false, onClose: () => { if (unsub) unsub(); if (!finished) { finished = true; resolve(joined); } } });
       const step = (s, state, note) => { const x = el.querySelector(`[data-s=${s}]`); x.classList.remove('run', 'ok', 'err'); if (state) x.classList.add(state); if (note !== undefined) x.querySelector('small').innerHTML = note; };
       const errBox = el.querySelector('.jf-err'), pinBox = el.querySelector('.jf-pin'), retry = el.querySelector('[data-a=retry]'), go = el.querySelector('[data-a=go]'), cancel = el.querySelector('[data-a=cancel]');
-      const fail = (html) => { errBox.innerHTML = html; errBox.hidden = false; retry.hidden = false; };
+      const altBox = el.querySelector('.jf-alt'); const altIn = altBox.querySelector('input');
+      const fail = (html, alt = true) => { errBox.innerHTML = html; errBox.hidden = false; retry.hidden = false; altBox.hidden = !alt; };
+      altIn.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') altBox.querySelector('button').click(); });
+      altBox.querySelector('button').onclick = async () => { const v = altIn.value.trim(); if (!v) { altIn.focus(); return; } cancelled = true; close(); await UI.joinWithCode(v, null, null, name); };
       cancel.onclick = async () => { cancelled = true; if (!joined) { try { await N.collabLeave(); } catch (_) {} } close(); };
       retry.onclick = () => run(pin);
       go.onclick = () => close();
       const pinIn = pinBox.querySelector('input'); pinIn.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') pinBox.querySelector('button').click(); });
       pinBox.querySelector('button').onclick = () => { const v = pinIn.value.trim(); const t = K.readCode(v); const p = /^\d{6}$/.test(v) ? v : t ? t.pin : ''; if (!p) { pinIn.focus(); pinIn.classList.add('bad'); return; } pin = p; run(p); };
       async function run(p) {
-        errBox.hidden = true; pinBox.hidden = true; retry.hidden = true; ['find', 'connect', 'load', 'media'].forEach((s) => step(s, null, ''));
+        errBox.hidden = true; pinBox.hidden = true; retry.hidden = true; altBox.hidden = true; ['find', 'connect', 'load', 'media'].forEach((s) => step(s, null, ''));
         step('find', 'run');
         const info = await N.collabPing(address, port || 0); if (cancelled) return;
-        if (!info) { step('find', 'err', 'No answer'); return fail(`<b>Couldn't find a Cutroom session at ${esc(shown)}.</b>${tips(shown)}`); }
+        if (!info) {
+          step('find', 'run', 'Checking what’s wrong…');
+          const d = await N.collabDiagnose(address, port || DEF_PORT).catch(() => null); if (cancelled) return;
+          step('find', 'err', d && d.probe ? ({ timeout: 'No answer', refused: 'No session open there', unreachable: 'Address not reachable', open: 'Not a Cutroom session' })[d.probe.result] || 'No answer' : 'No answer');
+          return fail(d ? explain(d, shown) : `<b>Couldn't find a Cutroom session at ${esc(shown)}.</b>${tips(shown)}`);
+        }
         const ver = info.version && C.appVersion && info.version.split('.').slice(0, 2).join('.') !== String(C.appVersion).split('.').slice(0, 2).join('.') ? ` · <span style="color:var(--warn,#ffb547)">host has Cutroom ${esc(info.version)}</span>` : '';
         step('find', 'ok', `${esc(info.host)}'s “${esc(info.session || 'Untitled')}” · ${info.peers} ${info.peers === 1 ? 'person' : 'people'} · ${info.ms} ms${ver}`);
         if (!info.open && !p) { step('connect', null, ''); pinBox.querySelector('p').innerHTML = `${esc(info.host)} asked for a code. It's the <b>6-digit code</b> shown in their session window.`; pinBox.hidden = false; setTimeout(() => pinIn.focus(), 30); return; }
@@ -147,7 +171,7 @@
         <div class="mp-grid">
           <div class="collab-box">
             <div class="section-title"><span>Host</span></div>
-            <p class="hint">Open this project as a session — like opening a Minecraft world to LAN. People on your Wi-Fi see it in their list or type your IP address; anyone else uses the internet code you'll get.</p>
+            <p class="hint">Open this project as a live session. People on your Wi-Fi see it in their list or type your IP address; anyone else uses the internet join code you'll get.</p>
             <label class="ph-chk" style="margin:10px 0 12px"><input type="checkbox" id="cOpenLan" ${K.lanOpen() ? 'checked' : ''}> Let people on my Wi-Fi join without a code</label>
             <button class="btn primary block" id="cHost">${C.icon('share')}<span>Open session</span></button>
           </div>
@@ -183,10 +207,13 @@
       return r;
     };
     const list = el.querySelector('#cList'), saved = el.querySelector('#cSaved');
+    let scanned = [], scanState = 'Searching your network…';
+    const merged = () => { const m = new Map(); for (const s of [...sessions, ...scanned]) m.set(`${s.address}:${s.port}`, Object.assign({}, m.get(`${s.address}:${s.port}`), s, { peers: s.peers != null ? s.peers : 0 })); return [...m.values()]; };
     const renderList = () => {
-      el.querySelector('#cScan').textContent = sessions.length ? `${sessions.length} found` : 'Searching…';
-      list.innerHTML = sessions.length ? '' : '<div class="hint srv-empty">No sessions on your Wi-Fi yet. When someone opens one it shows up here — or type their IP address above.</div>';
-      for (const s of sessions) list.appendChild(row({ address: s.address, port: s.port, name: s.session, host: s.host }, { icon: '📶', sub: `${esc(s.host)} · ${esc(K.fmtAddress(s.address, s.port))}`, status: `<span class="srv-on">● ${s.peers + 1} ${s.peers ? 'people' : 'person'}</span>${s.open === false ? ' 🔒' : ''}` }));
+      const all = merged();
+      el.querySelector('#cScan').textContent = all.length ? `${all.length} found` : scanState;
+      list.innerHTML = all.length ? '' : '<div class="hint srv-empty">No sessions on your Wi-Fi yet. When someone opens one it shows up here — or type their IP address above.</div>';
+      for (const s of all) { const n = s.ms != null ? s.peers : s.peers + 1; list.appendChild(row({ address: s.address, port: s.port, name: s.session, host: s.host }, { icon: '📶', sub: `${esc(s.host)} · ${esc(K.fmtAddress(s.address, s.port))}`, status: `<span class="srv-on">● ${n} ${n === 1 ? 'person' : 'people'}</span>${s.open === false ? ' 🔒' : ''}` })); }
     };
     const renderSaved = () => {
       const sv = K.servers();
@@ -207,10 +234,19 @@
       const st = await UI.checkFw(); const box = el.querySelector('#cFw'); if (!box) return;
       if (!st.supported) { box.hidden = true; return; }
       box.hidden = false;
-      box.innerHTML = st.allowed ? '<span>📶 Wi-Fi access: <b style="color:var(--ok,#3ee08f)">allowed ✓</b></span>' : `<span>📶 Friends on your Wi-Fi can't reach you until Cutroom is allowed on your network.</span><button class="btn small primary">Allow on my Wi-Fi</button>`;
+      box.classList.toggle('warn', !st.allowed);
+      box.innerHTML = st.allowed ? '<span>📶 Wi-Fi access: <b style="color:var(--ok,#3ee08f)">allowed ✓</b> — people on your network can join your sessions.</span>'
+        : st.blocked ? `<span>⛔ <b>Windows Firewall is blocking Cutroom</b> — people on your Wi-Fi can't join your sessions.</span><button class="btn small primary">Fix connection</button>`
+        : `<span>📶 Friends on your Wi-Fi can't reach you until Cutroom is allowed on your network.</span><button class="btn small primary">Allow on my Wi-Fi</button>`;
       const b = box.querySelector('button'); if (b) b.onclick = async () => { await UI.allowFw(); renderFw(); };
     };
-    renderList(); renderSaved(); renderFw(); pingAll();
+    const scanLoop = async () => {
+      while (alive) {
+        try { scanned = await N.collabScan(); } catch (_) {}
+        if (!alive) return; scanState = 'Nothing yet — still looking'; renderList(); await sleep(8000);
+      }
+    };
+    renderList(); renderSaved(); renderFw(); pingAll(); scanLoop();
     N.onCollab('sessions', (s) => { sessions = s; if (alive && document.body.contains(list)) renderList(); });
     N.collabDiscoverStart();
     setTimeout(() => codeEl.focus(), 50);
@@ -219,22 +255,26 @@
   // ---------- host session window: the address people type ----------
   UI.lanBlock = (info) => {
     if (!info) return '';
-    const addrs = (info.addresses || []).map((a) => ({ ...a, shown: K.fmtAddress(a.address, info.port) }));
+    const all = (info.addresses || []).map((a) => ({ ...a, shown: K.fmtAddress(a.address, info.port) }));
+    const addrs = all.filter((a) => !a.virtual).length ? all.filter((a) => !a.virtual) : all;
     const open = info.open !== false;
     return `<div class="lan-hero">
       <div class="hint">📶 Same Wi-Fi — friends click your session in their list, or type this address</div>
       <div class="lan-addr" id="cLanAddr">${addrs[0] ? esc(addrs[0].shown) : 'No network found'}</div>
-      ${addrs.length > 1 ? `<div class="hint lan-more">Other networks: ${addrs.slice(1).map((a) => `<span class="kbd" title="${esc(a.name)}">${esc(a.shown)}</span>`).join(' ')}</div>` : ''}
+      ${addrs[0] ? `<div class="hint">${esc(addrs[0].kind || 'Network')} · ${esc(addrs[0].name)}</div>` : ''}
+      ${addrs.length > 1 ? `<div class="hint lan-more">Not working? Try: ${addrs.slice(1).map((a) => `<span class="kbd" title="${esc(a.name)}">${esc(a.shown)}</span>`).join(' ')}</div>` : ''}
       <div class="lan-acts"><button class="btn small" id="cCopyIp">${C.icon('copy')}<span>Copy address</span></button>
       <label class="ph-chk"><input type="checkbox" id="cOpenNow" ${open ? 'checked' : ''}> No code needed on my Wi-Fi</label></div>
       ${open ? '' : `<div class="hint" style="margin-top:6px">Wi-Fi join code: <span class="kbd">${esc(info.pin)}</span></div>`}
-      ${UI.fw.supported && !UI.fw.allowed ? '<div class="fw-row warn"><span>Windows may be blocking people on your Wi-Fi.</span><button class="btn small primary" id="cFwAllow">Allow on my Wi-Fi</button></div>' : ''}
+      ${UI.fw.supported && !UI.fw.allowed ? `<div class="fw-row warn"><span>${UI.fw.blocked ? '⛔ <b>Windows Firewall is blocking Cutroom</b> — friends can’t join until you fix it.' : 'Windows may be blocking people on your Wi-Fi.'}</span><button class="btn small primary" id="cFwAllow">Fix connection</button></div>` : UI.fw.supported && UI.fw.allowed ? '<div class="hint" style="margin-top:8px">✓ Windows Firewall lets people on your network in</div>' : ''}
     </div>`;
   };
   UI.lanWire = (body, rerender) => {
     const cp = body.querySelector('#cCopyIp'); if (cp) cp.onclick = () => navigator.clipboard.writeText(body.querySelector('#cLanAddr').textContent).then(() => C.toast('Address copied — send it to people on your Wi-Fi'));
     const op = body.querySelector('#cOpenNow'); if (op) op.onchange = (e) => { K.setLanOpen(e.target.checked); rerender(); };
     const fw = body.querySelector('#cFwAllow'); if (fw) fw.onclick = async () => { await UI.allowFw(); rerender(); };
+    // re-check the firewall once each time the session window opens
+    if (!UI._fwChecking && Date.now() - (UI._fwAt || 0) > 15000) { UI._fwChecking = true; UI.checkFw(true).then(() => { UI._fwAt = Date.now(); UI._fwChecking = false; if (document.body.contains(body)) rerender(); }); }
   };
 
   N.info().then((i) => { if (i) C.appVersion = i.version; }).catch(() => {});

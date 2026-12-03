@@ -138,22 +138,44 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
     const seen = await waitFor(B.page, () => window.__seen.length > 0, null, 8000);
     note('session shows in the Wi-Fi list', seen ? await B.page.evaluate(() => window.__seen.map((s) => `${s.host} @ ${s.address}:${s.port}`)) : 'not seen (UDP broadcast may be blocked on CI)');
 
-    // ---- Windows firewall permission ----
+    // ---- Windows firewall: the real-world failure — a BLOCK rule Windows made when its "Allow access" box was dismissed ----
     if (WIN) {
-      const before = await A.page.evaluate(() => window.native.firewallStatus());
-      note('firewall status before', before);
+      execFileSync('netsh', ['advfirewall', 'firewall', 'add', 'rule', 'name=Cutroom', 'dir=in', 'action=block', `program=${ELECTRON}`, 'enable=yes', 'profile=any'], { stdio: 'ignore' });
+      const before = await A.page.evaluate(() => window.native.firewallStatus(true));
+      check('a Windows-made block rule is detected', before.blocked === true && before.allowed === false, { blocked: before.blocked, allowed: before.allowed, rules: before.rules, profiles: before.profiles });
       const r = await A.page.evaluate(() => Promise.race([window.native.firewallAllow(), new Promise((res) => setTimeout(() => res({ timeout: true }), 100000))]));
-      const after = await A.page.evaluate(() => window.native.firewallStatus());
-      note('firewall allow result', r);
-      if (r && r.ok) check('firewall rule added and detected for Cutroom', after.allowed === true, after);
-      else {
+      note('fix connection result', { ok: r.ok, cancelled: r.cancelled, timeout: r.timeout });
+      if (!(r && r.ok)) {
         // no silent elevation on this machine — run the exact same command directly (the CI user is an administrator)
         const { fwRuleCmd } = require(path.join(ROOT, 'electron', 'fwrule.js'));
         try { execFileSync('cmd.exe', ['/d', '/s', '/c', fwRuleCmd(ELECTRON)], { windowsVerbatimArguments: true, stdio: 'inherit' }); } catch (e) { console.log(String(e)); }
-        const again = await A.page.evaluate(() => window.native.firewallStatus());
-        check('firewall rule command works and is detected', again.allowed === true, again);
       }
+      const after = await A.page.evaluate(() => window.native.firewallStatus(true));
+      check('"Fix connection" removes the block rule and allows Cutroom', after.allowed === true && !after.blocked, { allowed: after.allowed, blocked: after.blocked, rules: after.rules });
     }
+
+    // ---- internet join code, for real (public connection server + relay) ----
+    let netOk = false;
+    try {
+      await B.page.evaluate(() => C.collab.leave()); await A.page.evaluate(() => C.collab.leave()); await sleep(800);
+      for (const x of [A, B]) await x.page.evaluate(() => localStorage.removeItem('cutroom.signal'));
+      await A.page.evaluate(() => C.collab.host('Alex'));
+      const gotCode = await waitFor(A.page, () => !!C.collab.netCode || !!C.collab.netError, null, 60000);
+      const code = await A.page.evaluate(() => C.collab.netCode || null), err = await A.page.evaluate(() => C.collab.netError || null);
+      note('internet code', { gotCode, code, err });
+      if (code) {
+        await B.page.evaluate((c) => { C.collabUI.joinWithCode(c, null, null, 'Sam'); }, code);
+        const j = await waitFor(B.page, () => C.collab.mode === 'guest', null, 90000);
+        note('joined over the internet', j);
+        if (j) {
+          await sleep(1500);
+          await B.page.evaluate(() => { const c = C.allClips().find((x) => x.kind === 'text'); C.act('e', () => { c.t.rotation = 77; }); });
+          netOk = await waitFor(A.page, () => (C.allClips().find((x) => x.kind === 'text') || {}).t.rotation === 77, null, 20000);
+        }
+      }
+    } catch (e) { note('internet test error', e.message); }
+    console.log(`${netOk ? 'PASS' : 'WARN'}  ${ts()}  internet join code works end-to-end (not required for release)`);
+
     wd = false;
     const errs = [...A.errors, ...B.errors];
     check('no errors in either window', errs.length === 0, errs.slice(0, 5));

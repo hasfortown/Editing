@@ -67,20 +67,36 @@
     const f = C.UI.focusMask;
     const ev = f && c && f.clip === c.id ? evalAt(c) : null;
     const m = ev && (ev.masks || []).find((x) => x.id === f.mask);
-    if (!m || C.UI.playing || !C.inspector.isTab('mask') || m.type === 'path') { if (mb) mb.remove(); return; }
+    let mt = overlay.querySelector('.mask-tools');
+    if (!m || C.UI.playing || !C.inspector.isTab('mask') || m.type === 'path') { if (mb) mb.remove(); if (mt) mt.remove(); return; }
     const { W, H, dw } = dims(); const k = dw / W;
     const b = C.clipBox(scratch, ev, W, H); const a = (b.rot * Math.PI) / 180;
     const lx = (m.x || 0) * b.w, ly = (m.y || 0) * b.h;
     const cx = b.cx + lx * Math.cos(a) - ly * Math.sin(a), cy = b.cy + lx * Math.sin(a) + ly * Math.cos(a);
     const line = m.type === 'linear' || m.type === 'mirror';
     const w = line ? Math.max(b.w, b.h) * 1.2 : (m.w ?? 0.5) * b.w, h = m.type === 'linear' ? 0 : (m.h ?? 0.5) * b.h;
-    if (!mb) { mb = C.h('<div class="mask-box"><div class="hnd br" data-h="msize"></div><div class="rot-line"></div><div class="hnd rot" data-h="mrot"></div><div class="hnd feather" data-h="mfeather" data-tip="Drag to feather (soften) the edge"></div><div class="mask-feather-ring"></div></div>'); overlay.appendChild(mb); }
+    if (!mb) {
+      const H8 = [['tl', -1, -1], ['t', 0, -1], ['tr', 1, -1], ['r', 1, 0], ['br', 1, 1], ['b', 0, 1], ['bl', -1, 1], ['l', -1, 0]];
+      mb = C.h(`<div class="mask-box">${H8.map(([c, x, y]) => `<div class="hnd mh ${c}${x && y ? '' : ' edge'}" data-h="msz" data-sx="${x}" data-sy="${y}"></div>`).join('')}<div class="rot-line"></div><div class="hnd rot" data-h="mrot" data-tip="Rotate (Shift: 15° steps)"></div><div class="hnd feather" data-h="mfeather" data-tip="Drag to soften the edge"></div><div class="mask-feather-ring"></div></div>`);
+      overlay.appendChild(mb);
+    }
+    if (!mt) {
+      mt = C.h(`<div class="mask-tools"><button data-mt="invert" data-tip="Invert (show outside)">⇄<span>Invert</span></button><button data-mt="soft-" data-tip="Sharper edge"><span>Sharper</span></button><button data-mt="soft+" data-tip="Softer edge"><span>Softer</span></button><button data-mt="fit" data-tip="Fit to the clip">⤢<span>Fit</span></button><button data-mt="dup" data-tip="Duplicate mask">⧉</button><button data-mt="del" data-tip="Delete mask">🗑</button></div>`);
+      mt.addEventListener('pointerdown', (e) => e.stopPropagation());
+      mt.addEventListener('click', (e) => { const b = e.target.closest('[data-mt]'); if (b) maskTool(b.dataset.mt); });
+      overlay.appendChild(mt);
+    }
     const fr = mb.querySelector('.mask-feather-ring'); const fpx = ((m.feather || 0) / 100) * Math.min(b.w, b.h) * 0.2 * k; fr.style.inset = `${-fpx}px`; fr.style.display = fpx > 1 && !line ? '' : 'none';
     mb.querySelector('.hnd.feather').style.left = `calc(100% + ${10 + fpx}px)`;
     mb.classList.toggle('ellipse', m.type === 'ellipse'); mb.classList.toggle('line', line);
     Object.assign(mb.style, { left: (cx - w / 2) * k + 'px', top: (cy - h / 2) * k + 'px', width: w * k + 'px', height: Math.max(2, h * k) + 'px', transform: `rotate(${b.rot + (m.rot || 0)}deg)` });
     mb.dataset.h = 'mmove';
-    const sz = mb.querySelector('.hnd.br'); sz.style.display = m.type === 'linear' ? 'none' : '';
+    mb.querySelectorAll('.mh').forEach((hd) => { const sx = +hd.dataset.sx, sy = +hd.dataset.sy; hd.style.display = m.type === 'linear' || (m.type === 'mirror' && (sx || !sy)) ? 'none' : ''; });
+    // toolbar sits just below the mask, unrotated
+    const rad = (Math.abs(w * Math.cos(((b.rot + (m.rot || 0)) * Math.PI) / 180)) + Math.abs(h * Math.sin(((b.rot + (m.rot || 0)) * Math.PI) / 180))) / 2 + Math.abs(h * Math.cos(((b.rot + (m.rot || 0)) * Math.PI) / 180)) / 2;
+    const top = Math.min(wrap.clientHeight - 34, cy * k + Math.max(14, rad * k * 0.5) + 18);
+    mt.style.left = C.clamp(cx * k, 120, wrap.clientWidth - 120) + 'px'; mt.style.top = Math.max(4, top) + 'px';
+    mt.querySelector('[data-mt=invert]').classList.toggle('on', !!m.invert);
     PvState.box = b;
   }
   const PvState = {};
@@ -95,10 +111,11 @@
     const { W, H, dw } = dims(); const k = dw / W;
     const b = C.visBox(scratch, evalAt(c), W, H);
     if (!box) {
-      box = C.h('<div class="sel-box"><div class="rot-line"></div><div class="hnd rot" data-h="rot"></div><div class="hnd tl" data-h="s"></div><div class="hnd tr" data-h="s"></div><div class="hnd bl" data-h="s"></div><div class="hnd br" data-h="s"></div></div>');
+      box = C.h('<div class="sel-box"><div class="rot-line"></div><div class="hnd rot" data-h="rot" data-tip="Rotate (Shift: 15° steps)"></div><div class="hnd tl" data-h="s" data-c="tl"></div><div class="hnd tr" data-h="s" data-c="tr"></div><div class="hnd bl" data-h="s" data-c="bl"></div><div class="hnd br" data-h="s" data-c="br"></div><div class="hnd edge ce-l" data-h="crop" data-side="l" data-tip="Drag to crop"></div><div class="hnd edge ce-r" data-h="crop" data-side="r" data-tip="Drag to crop"></div><div class="hnd edge ce-t" data-h="crop" data-side="t" data-tip="Drag to crop"></div><div class="hnd edge ce-b" data-h="crop" data-side="b" data-tip="Drag to crop"></div></div>');
       overlay.appendChild(box);
     }
     Object.assign(box.style, { left: (b.cx - b.w / 2) * k + 'px', top: (b.cy - b.h / 2) * k + 'px', width: b.w * k + 'px', height: b.h * k + 'px', transform: `rotate(${b.rot}deg)` });
+    box.classList.toggle('can-crop', c.kind === 'video' || c.kind === 'image');
   }
   Pv.update = update;
 
@@ -171,6 +188,17 @@
     addEventListener('pointermove', move); addEventListener('pointerup', up);
   }
 
+  function maskTool(kind) {
+    const c = activeSelected(); const f = C.UI.focusMask; if (!c || !f) return;
+    const real = C.getClip(c.id); const m = (real.masks || []).find((x) => x.id === f.mask); if (!m) return;
+    const local = C.UI.playhead - c.start;
+    if (kind === 'invert') C.act('Invert mask', () => { m.invert = !m.invert; });
+    else if (kind === 'soft-' || kind === 'soft+') C.act('Mask softness', () => { const cur = C.kf.value(real, `m.${m.id}.feather`, local) || 0; C.setParam(real, `m.${m.id}.feather`, C.clamp(cur + (kind === 'soft+' ? 10 : -10), 0, 100), local); });
+    else if (kind === 'fit') C.act('Fit mask', () => { for (const k of ['x', 'y', 'w', 'h', 'rot']) if (real.kf) delete real.kf[`m.${m.id}.${k}`]; Object.assign(m, { x: 0, y: 0, w: m.type === 'mirror' ? 1 : 1, h: m.type === 'mirror' ? 0.35 : 1, rot: 0 }); });
+    else if (kind === 'dup') C.act('Duplicate mask', () => { const n = Object.assign(C.deep(m), { id: C.uid('m_'), x: (m.x || 0) + 0.06, y: (m.y || 0) + 0.06 }); real.masks.splice(real.masks.indexOf(m) + 1, 0, n); for (const k of Object.keys(real.kf || {})) if (k.startsWith(`m.${m.id}.`)) real.kf[`m.${n.id}.` + k.split('.')[2]] = C.deep(real.kf[k]); C.UI.focusMask = { clip: c.id, mask: n.id }; });
+    else if (kind === 'del') { C.act('Delete mask', () => { real.masks.splice(real.masks.indexOf(m), 1); for (const k of Object.keys(real.kf || {})) if (k.startsWith(`m.${m.id}.`)) delete real.kf[k]; }); C.UI.focusMask = null; }
+    C.inspector.render(true); update();
+  }
   function onMaskDown(e, handle) {
     const c = activeSelected(); const f = C.UI.focusMask; if (!c || !f) return;
     e.preventDefault(); e.stopPropagation();
@@ -184,13 +212,30 @@
       moved = true; const p = toLocal(toProject(ev2));
       if (handle === 'mmove') { set('x', o.x + p[0] - p0[0]); set('y', o.y + p[1] - p0[1]); }
       else if (handle === 'msize') { const ra = (-(o.rot || 0) * Math.PI) / 180; const dx = (p[0] - o.x) * b.w, dy = (p[1] - o.y) * b.h; const lx = dx * Math.cos(ra) - dy * Math.sin(ra), ly = dx * Math.sin(ra) + dy * Math.cos(ra); if (m.type !== 'mirror') set('w', C.clamp((Math.abs(lx) * 2) / b.w, 0.02, 3)); set('h', C.clamp((Math.abs(ly) * 2) / b.h, 0.02, 3)); }
+      else if (handle === 'msz') {
+        // drag a side or corner: the opposite side stays put (Alt: from the centre, Shift on a corner: keep the shape)
+        const sx = +e.target.dataset.sx, sy = +e.target.dataset.sy, rr = ((o.rot || 0) * Math.PI) / 180;
+        const W0 = (o.w ?? 0.5) * b.w, H0 = (o.h ?? 0.5) * b.h;
+        const dx = (p[0] - o.x) * b.w, dy = (p[1] - o.y) * b.h;
+        const mx = dx * Math.cos(-rr) - dy * Math.sin(-rr), my = dx * Math.sin(-rr) + dy * Math.cos(-rr);
+        let nw = W0, nh = H0, cxm = 0, cym = 0; const alt = ev2.altKey;
+        if (sx) nw = alt ? Math.abs(mx) * 2 : sx * mx + W0 / 2;
+        if (sy) nh = alt ? Math.abs(my) * 2 : sy * my + H0 / 2;
+        nw = Math.max(6, nw); nh = Math.max(6, nh);
+        if (ev2.shiftKey && sx && sy) { const kk = Math.max(nw / W0, nh / H0); nw = W0 * kk; nh = H0 * kk; }
+        if (!alt) { if (sx) cxm = (sx * (nw - W0)) / 2; if (sy) cym = (sy * (nh - H0)) / 2; }
+        const ox = cxm * Math.cos(rr) - cym * Math.sin(rr), oy = cxm * Math.sin(rr) + cym * Math.cos(rr);
+        set('x', o.x + ox / b.w); set('y', o.y + oy / b.h);
+        if (m.type !== 'mirror') set('w', C.clamp(nw / b.w, 0.01, 4)); set('h', C.clamp(nh / b.h, 0.01, 4));
+        readout(ev2, `${Math.round((nw / b.w) * 100)}% × ${Math.round((nh / b.h) * 100)}%`);
+      }
       else if (handle === 'mfeather') { const sx = (toProject(ev2).x - toProject(e).x) * (wrap.clientWidth / W); set('feather', C.clamp(Math.round((o.feather || 0) + sx / 2), 0, 100)); }
       else if (handle === 'mrot') { const ang = (Math.atan2((p[1] - o.y) * b.h, (p[0] - o.x) * b.w) * 180) / Math.PI + 90; let r = ((ang + 540) % 360) - 180; if (ev2.shiftKey) r = Math.round(r / 15) * 15; set('rot', r); }
       C.live();
     };
     const mv0 = mv; let pendM = null, rafM = 0; const flushM = () => { rafM = 0; if (pendM) { const q = pendM; pendM = null; mv0(q); } };
     mv = (q) => { pendM = q; if (!rafM) rafM = requestAnimationFrame(flushM); };
-    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (rafM) { cancelAnimationFrame(rafM); flushM(); } if (moved) C.commit('Edit mask'); else C._txn = null; };
+    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (rafM) { cancelAnimationFrame(rafM); flushM(); } readout(null, null); if (moved) C.commit('Edit mask'); else C._txn = null; };
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
   }
 
@@ -199,6 +244,7 @@
     const handle = e.target.dataset && e.target.dataset.h;
     if (handle && handle.startsWith('m')) return onMaskDown(e, handle);
     if (e.target.closest && e.target.closest('.mask-box')) return onMaskDown(e, 'mmove');
+    if (e.target.closest && e.target.closest('.mask-tools')) return;
     if (handle && handle.startsWith('fx')) return onFxDown(e, handle);
     if (e.target.closest && e.target.closest('.fx-box')) return onFxDown(e, 'fxmove');
     let c = activeSelected();
@@ -223,15 +269,36 @@
     const TX = [W / 2, 0, W], TY = [H / 2, 0, H];
     for (const tr of C.tracks()) { if (tr.type !== 'video' || tr.hidden) continue; const st = C.trackStateAt(tr, C.UI.playhead); if (!st || st.b.id === c.id || st.b.kind === 'effect' || st.b.kind === 'audio') continue; const b2 = C.visBox(scratch, evalAt(st.b), W, H); if (b2.w > W * 0.98 && b2.h > H * 0.98) continue; TX.push(b2.cx, b2.cx - b2.w / 2, b2.cx + b2.w / 2); TY.push(b2.cy, b2.cy - b2.h / 2, b2.cy + b2.h / 2); }
     const snapAxis = (centre, half, targets) => { const th = 7 / k; let best = null; for (const t of targets) for (const [pt, d] of [[centre, 0], [centre - half, -half], [centre + half, half]]) { const dist = Math.abs(pt - t); if (dist < th && (!best || dist < best.dist)) best = { dist, at: t - d, line: t }; } return best; };
+    // corner resize: the opposite corner stays put (Alt: resize from the centre)
+    const rs = (vb.rot * Math.PI) / 180, cs = Math.cos(rs), sn = Math.sin(rs);
+    const toW = (lx, ly) => [vb.cx + lx * cs - ly * sn, vb.cy + lx * sn + ly * cs];
+    const cn = { tl: [-1, -1], tr: [1, -1], bl: [-1, 1], br: [1, 1] }[e.target.dataset && e.target.dataset.c] || [1, 1];
+    const G = toW((cn[0] * vb.w) / 2, (cn[1] * vb.h) / 2);
+    let A = toW((-cn[0] * vb.w) / 2, (-cn[1] * vb.h) / 2);
+    // side handles crop (video & images)
+    const fb = C.clipBox(scratch, ev0, W, H), flx = ev0.t.flipH ? -1 : 1, fly = ev0.t.flipV ? -1 : 1, crop0 = Object.assign({ l: 0, r: 0, t: 0, b: 0 }, ev0.crop || {});
+    let side = e.target.dataset && e.target.dataset.side; if (side === 'l' || side === 'r') { if (flx < 0) side = side === 'l' ? 'r' : 'l'; } else if (side && fly < 0) side = side === 't' ? 'b' : 't';
     let moved = false, pend = null, raf = 0;
     C.begin();
     const apply = () => {
       raf = 0; const ev = pend; if (!ev) return; pend = null;
       const p = toProject(ev); moved = true;
       if (handle === 's') {
-        let sc = C.clamp(o.scale * (Math.hypot(p.x - cx, p.y - cy) / d0), 0.02, 20);
+        const anchor = ev.altKey ? [vb.cx, vb.cy] : A;
+        const dir = [G[0] - anchor[0], G[1] - anchor[1]], dd = dir[0] * dir[0] + dir[1] * dir[1] || 1;
+        const ratio = ((p.x - anchor[0]) * dir[0] + (p.y - anchor[1]) * dir[1]) / dd;
+        let sc = C.clamp(o.scale * ratio, 0.02, 20);
         if (!ev.shiftKey && Math.abs(sc - 1) < 0.025) sc = 1;
-        C.setParam(c, 't.scale', sc); readout(ev, Math.round(sc * 100) + '%');
+        const f = sc / o.scale;
+        C.setParam(c, 't.scale', sc); C.setParam(c, 't.x', (anchor[0] - (anchor[0] - cx) * f) / W); C.setParam(c, 't.y', (anchor[1] - (anchor[1] - cy) * f) / H);
+        readout(ev, Math.round(sc * 100) + '%');
+      } else if (handle === 'crop') {
+        const ar = (-fb.rot * Math.PI) / 180, dx = p.x - fb.cx, dy = p.y - fb.cy;
+        const u = (dx * Math.cos(ar) - dy * Math.sin(ar)) / (fb.w * flx) + 0.5, v = (dx * Math.sin(ar) + dy * Math.cos(ar)) / (fb.h * fly) + 0.5;
+        const opp = { l: 'r', r: 'l', t: 'b', b: 't' }[side];
+        const raw = { l: u, r: 1 - u, t: v, b: 1 - v }[side];
+        const val = +C.clamp(raw, 0, 1 - crop0[opp] - 0.03).toFixed(4);
+        C.setParam(c, 'crop.' + side, val); readout(ev, `Crop ${Math.round(val * 100)}%`);
       } else if (handle === 'rot') {
         let ang = o.rotation + ((Math.atan2(p.y - cy, p.x - cx) - a0) * 180) / Math.PI;
         ang = ((ang + 540) % 360) - 180;
@@ -255,7 +322,7 @@
       removeEventListener('pointermove', move); removeEventListener('pointerup', up);
       if (raf) { cancelAnimationFrame(raf); apply(); }
       guides(); readout(null, null); wrap.classList.remove('tf-dragging');
-      if (moved) C.commit(handle === 's' ? 'Scale' : handle === 'rot' ? 'Rotate' : 'Move on canvas'); else C._txn = null;
+      if (moved) C.commit(handle === 's' ? 'Resize' : handle === 'rot' ? 'Rotate' : handle === 'crop' ? 'Crop' : 'Move on canvas'); else C._txn = null;
     };
     wrap.classList.add('tf-dragging');
     addEventListener('pointermove', move); addEventListener('pointerup', up);

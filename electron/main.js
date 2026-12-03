@@ -481,22 +481,33 @@ ipcMain.handle('collab:info', async () => collab.info());
 ipcMain.handle('collab:ping', async (_e, address, port) => collab.ping(address, port));
 ipcMain.handle('collab:setOpen', async (_e, v) => collab.setOpen(v));
 ipcMain.handle('collab:debugDrop', async () => collab.debugDrop());
+ipcMain.handle('collab:scan', async () => collab.scan());
+ipcMain.handle('collab:diagnose', async (_e, a, p) => collab.diagnose(a, p));
+ipcMain.handle('collab:addresses', async () => collab.addresses());
 
 // ---------- Wi-Fi / firewall permission (Windows) — lets friends on the same network reach your session ----------
-const { FW_RULE, fwRuleCmd, fwElevated } = require('./fwrule');
+const { FW_RULE, fwRuleCmd, fwElevated, fwStatus } = require('./fwrule');
 function fwRun(args) { return new Promise((res) => { require('child_process').execFile('netsh', args, { windowsHide: true, timeout: 8000 }, (err, out) => res({ err, out: String(out || '') })); }); }
-ipcMain.handle('net:firewallStatus', async () => {
+let fwCache = null;
+ipcMain.handle('net:firewallStatus', async (_e, fresh) => {
   if (process.platform !== 'win32') return { supported: false, allowed: true };
-  const r = await fwRun(['advfirewall', 'firewall', 'show', 'rule', `name=${FW_RULE}`, 'verbose']);
-  const exe = process.execPath.toLowerCase();
-  return { supported: true, allowed: !r.err && r.out.toLowerCase().includes(exe) };
+  if (!fresh && fwCache && Date.now() - fwCache.t < 20000) return fwCache.v;
+  let v = await fwStatus(process.execPath).catch(() => null);
+  if (!v) { // PowerShell unavailable: fall back to looking for our own rule
+    const r = await fwRun(['advfirewall', 'firewall', 'show', 'rule', `name=${FW_RULE}`, 'verbose']);
+    v = { supported: true, allowed: !r.err && r.out.toLowerCase().includes(process.execPath.toLowerCase()), blocked: false, fallback: true };
+  }
+  fwCache = { t: Date.now(), v }; return v;
 });
 ipcMain.handle('net:firewallAllow', async () => {
   if (process.platform !== 'win32') return { ok: true, supported: false };
-  // one elevated step (Windows asks "Do you want to allow this app to make changes?") adds an inbound rule for Cutroom only
+  // one elevated step (Windows asks "Do you want to allow this app to make changes?"): clears any block rules Windows
+  // made for Cutroom and adds a single allow rule for Cutroom only
   const code = await fwElevated(fwRuleCmd(process.execPath));
-  const st = await fwRun(['advfirewall', 'firewall', 'show', 'rule', `name=${FW_RULE}`]);
-  return { ok: !st.err && st.out.includes(FW_RULE), cancelled: code === 1223, supported: true };
+  fwCache = null;
+  const st = await fwStatus(process.execPath).catch(() => null);
+  if (st) fwCache = { t: Date.now(), v: st };
+  return { ok: st ? st.allowed : code === 0, cancelled: code === 1223, supported: true, status: st };
 });
 ipcMain.handle('collab:rtcOpen', async (_e, name) => collab.rtcOpen(name));
 ipcMain.handle('collab:rtcIn', async (_e, vid, data) => { collab.rtcIn(vid, data); return true; });

@@ -69,7 +69,7 @@
         c.t.rotation = 0;
         if (mode === 'reset') { c.t.scale = 1; continue; }
         const sz = C.contentSize(Object.assign({}, c, { t: Object.assign({}, c.t, { fit: c.t.fit }) }), W, H, scratch);
-        const k = c.crop && C.cropOn(c.crop) ? c.crop : { l: 0, r: 0, t: 0, b: 0 };
+        const k = Object.assign({ l: 0, r: 0, t: 0, b: 0 }, C.cropOn(c.crop) ? c.crop : {});
         const vw = sz.w * (1 - k.l - k.r), vh = sz.h * (1 - k.t - k.b);
         c.t.scale = +(mode === 'fit' ? Math.min(W / vw, H / vh) : Math.max(W / vw, H / vh)).toFixed(4);
         if (C.cropOn(c.crop)) { c.t.x = 0.5 - (((k.l - k.r) / 2) * sz.w * c.t.scale * (c.t.flipH ? -1 : 1)) / W; c.t.y = 0.5 - (((k.t - k.b) / 2) * sz.h * c.t.scale * (c.t.flipV ? -1 : 1)) / H; }

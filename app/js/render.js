@@ -415,7 +415,7 @@
         if (shape.border > 0) { x.lineWidth = (shape.border * (W / 1920)) / Math.max(0.01, Math.abs(sc)) * 2; x.strokeStyle = shape.color; x.beginPath(); x.roundRect(-sz.w / 2, -sz.h / 2, sz.w, sz.h, rr); x.save(); x.clip(); x.stroke(); x.restore(); }
       }
       x.restore();
-      if (crop) { x.setTransform(1, 0, 0, 1, 0, 0); const l = crop.l * cw, r = crop.r * cw, tp = crop.t * ch, bt = crop.b * ch; x.clearRect(0, 0, l, ch); x.clearRect(cw - r, 0, r, ch); x.clearRect(0, 0, cw, tp); x.clearRect(0, ch - bt, cw, bt); }
+      if (crop) { x.setTransform(1, 0, 0, 1, 0, 0); const l = (crop.l || 0) * cw, r = (crop.r || 0) * cw, tp = (crop.t || 0) * ch, bt = (crop.b || 0) * ch; x.clearRect(0, 0, l, ch); x.clearRect(cw - r, 0, r, ch); x.clearRect(0, 0, cw, tp); x.clearRect(0, ch - bt, cw, bt); }
       if (masks.length) applyMasks(cc, masks, cw, ch, !C.UI.exporting && !C.UI.playing && C.UI.focusMask && C.UI.focusMask.clip === c0.id && C.inspector && C.inspector.isTab('mask'));
       const fx = tt.flipH ? -1 : 1, fy = tt.flipV ? -1 : 1;
       if (!geom) {
@@ -487,7 +487,7 @@
   C.cropOn = (k) => !!k && ((k.l || 0) > 1e-4 || (k.r || 0) > 1e-4 || (k.t || 0) > 1e-4 || (k.b || 0) > 1e-4);
   // the visible (cropped) box — what you click and what the handles wrap
   C.visBox = (ctx, c, W, H) => {
-    const b = C.clipBox(ctx, c, W, H); const k = c.crop; if (!C.cropOn(k)) return b;
+    const b = C.clipBox(ctx, c, W, H); if (!C.cropOn(c.crop)) return b; const k = { l: c.crop.l || 0, r: c.crop.r || 0, t: c.crop.t || 0, b: c.crop.b || 0 };
     const fx = c.t.flipH ? -1 : 1, fy = c.t.flipV ? -1 : 1, a = (b.rot * Math.PI) / 180;
     const ox = ((k.l - k.r) / 2) * b.w * fx, oy = ((k.t - k.b) / 2) * b.h * fy;
     return { cx: b.cx + ox * Math.cos(a) - oy * Math.sin(a), cy: b.cy + ox * Math.sin(a) + oy * Math.cos(a), w: b.w * Math.max(0.01, 1 - k.l - k.r), h: b.h * Math.max(0.01, 1 - k.t - k.b), rot: b.rot, full: b };
