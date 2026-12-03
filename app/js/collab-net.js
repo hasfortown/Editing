@@ -275,7 +275,7 @@
       const t2 = setTimeout(() => useTunnel(), opt('cutroom.forceTunnel') ? 1500 : 10000);
       const w = await welcome; clearTimeout(t2);
       if (!g.tunneled) sig.close();
-      gs = g; NET.role = 'guest';
+      gs = g; NET.role = 'guest'; NET.via = g.tunneled ? 'relay' : 'direct'; dbg('joined via', NET.via);
       return K.afterWelcome(w, { hostName: w.hostName, address: 'internet', port: 0, net: true });
     } catch (e) {
       sig.close(); try { pc.close(); } catch (_) {}

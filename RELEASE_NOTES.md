@@ -1,11 +1,39 @@
 ## Download
-Click **Cutroom-Setup-1.14.0.exe** under *Assets* below, then run it. It updates your existing install.
+Click **Cutroom-Setup-1.15.0.exe** under *Assets* below, then run it. It updates your existing install.
 If Windows SmartScreen says "Windows protected your PC", click **More info → Run anyway**.
-**Collaborating?** Everyone in a session should update to 1.14 — joining by IP address and auto-reconnect need it on both computers.
+**Collaborating?** Everyone in a session should update to 1.15 — internet joining changed and needs it on both computers.
+
+## What's new in 1.15
+
+- **🌍 Joining with the internet code works again.** The free connection service Cutroom used had started rejecting messages, so internet joining failed for everyone.
+  - Cutroom now meets through **several public connection points at once**. If one is down or blocked, the others carry the session.
+  - Everything is still end-to-end encrypted with the secret in your join code.
+  - Tested on Windows: host gets a code, friend joins from it, edits and media flow both ways.
+- **📶 Same-Wi-Fi joining fixed for the real reasons it fails:**
+  - **Windows Firewall block rules:** if you ever dismissed Windows' "Allow access" box, Windows quietly blocked Cutroom (especially on networks marked *Public*). **Fix connection** now removes those block rules and adds a single allow rule. Collaborate shows clearly whether Windows is blocking you.
+  - **The right address:** the host's screen shows the address of the adapter that's actually connected to your router (labelled Wi-Fi or Ethernet). VPN and virtual adapters (Hyper-V, WSL, VirtualBox, VMware…) are moved out of the way.
+  - **Finds sessions even when broadcasts are blocked:** the "On your Wi-Fi" list now also scans your network directly, so it works even if your own firewall blocks discovery messages.
+  - **Failed joins tell you why**, with what to do next:
+    - an internet address typed by mistake
+    - your own address
+    - nobody hosting at that address
+    - you're on different networks (guest Wi-Fi, hotspot, VPN)
+    - the host's firewall, or a router that keeps devices apart
+
+    There's a box right there to paste the internet code instead.
+- **⤡ Easier resizing:**
+  - Dragging a clip's **corner resizes from the opposite corner**, like design apps (hold **Alt** to resize from the centre).
+  - The **side handles crop** that side of a video or image.
+  - All handles are easier to grab.
+- **⬭ Easier masks:**
+  - **8 handles:** drag a side to stretch one way, or a corner to stretch both. The opposite side stays put. Hold **Shift** to keep the shape, **Alt** to resize from the centre.
+  - A **mask toolbar** appears under the mask: **Invert · Sharper · Softer · Fit to clip · Duplicate · Delete**.
+  - The size shows while you drag.
+- **🧪 The Windows test now also checks** that a Windows-made block rule is detected and fixed, and that joining with the internet code works.
 
 ## What's new in 1.14
 
-- **📶 Wi-Fi sessions work like Minecraft LAN worlds:**
+- **📶 Wi-Fi sessions:**
   - **Hosting:** open **Collaborate → Open session**. Your computer's **IP address** (like `192.168.1.20`) is shown in big letters with a copy button.
   - **Joining:** people on the same Wi-Fi see your session in the **On your Wi-Fi** list and join in one click. They can also **type your IP address**, either in Collaborate or in the box on the home screen. Computer names (like `DESKTOP-1234`) work too.
   - **No code needed on your Wi-Fi** by default. Untick it to require the 6-digit code from your session window.

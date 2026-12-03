@@ -173,6 +173,9 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
           await sleep(1500);
           await B.page.evaluate(() => { const c = C.allClips().find((x) => x.kind === 'text'); C.act('e', () => { c.t.rotation = 77; }); });
           netOk = await waitFor(A.page, () => (C.allClips().find((x) => x.kind === 'text') || {}).t.rotation === 77, null, 20000);
+          const media = await waitFor(B.page, () => Object.values(C.project.media).every((m) => (C.MR[m.id] || {}).status === 'ready'), null, 90000);
+          note('internet: media downloaded', { media, via: await B.page.evaluate(() => C.collab.net.via) });
+          netOk = netOk && media;
         }
       }
     } catch (e) { note('internet test error', e.message); }
