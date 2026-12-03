@@ -158,12 +158,14 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
     let netOk = false;
     try {
       await B.page.evaluate(() => C.collab.leave()); await A.page.evaluate(() => C.collab.leave()); await sleep(800);
-      for (const x of [A, B]) await x.page.evaluate(() => localStorage.removeItem('cutroom.signal'));
+      for (const x of [A, B]) await x.page.evaluate(() => { localStorage.removeItem('cutroom.signal'); localStorage.setItem('cutroom.netDebug', '1'); });
       await A.page.evaluate(() => C.collab.host('Alex'));
       const gotCode = await waitFor(A.page, () => !!C.collab.netCode || !!C.collab.netError, null, 60000);
       const code = await A.page.evaluate(() => C.collab.netCode || null), err = await A.page.evaluate(() => C.collab.netError || null);
       note('internet code', { gotCode, code, err });
       if (code) {
+        for (const x of [A, B]) await x.page.evaluate(() => { const t = C.toast; C.toast = (m, ...r) => { console.log('TOAST ' + m); return t(m, ...r); }; });
+        A.lines.length = 0; B.lines.length = 0;
         await B.page.evaluate((c) => { C.collabUI.joinWithCode(c, null, null, 'Sam'); }, code);
         const j = await waitFor(B.page, () => C.collab.mode === 'guest', null, 90000);
         note('joined over the internet', j);
@@ -175,6 +177,7 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
       }
     } catch (e) { note('internet test error', e.message); }
     console.log(`${netOk ? 'PASS' : 'WARN'}  ${ts()}  internet join code works end-to-end (not required for release)`);
+    if (!netOk) for (const x of [A, B]) console.log(`NETLOG [${x.tag}]\n` + x.lines.filter((l) => !/\[debug\]/.test(l)).slice(-40).map((l) => '      ' + l.slice(0, 400)).join('\n'));
 
     wd = false;
     const errs = [...A.errors, ...B.errors];

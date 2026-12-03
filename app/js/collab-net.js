@@ -10,6 +10,7 @@
   const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' },
     { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turns:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }];
   const opt = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+  const dbg = (...a) => { if (opt('cutroom.netDebug')) console.log('[net]', ...a); };
 
   // ---------- tunnel: when a direct connection is impossible, run the session through the signalling server ----------
   // A drop-in stand-in for an RTCDataChannel; every message is AES-GCM encrypted with the code's key.
@@ -46,17 +47,18 @@
   function signal(id) {
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(`${SIGNAL()}?key=peerjs&id=${encodeURIComponent(id)}&token=${rnd(10).toLowerCase()}&version=1.5.4`);
-      const s = { ws, on: null, send: (type, dst, payload) => { if (ws.readyState === 1) ws.send(JSON.stringify({ type, dst, payload })); }, close: () => { clearInterval(s.hb); try { ws.close(); } catch (_) {} } };
+      const s = { ws, on: null, send: (type, dst, payload) => { dbg('sig ->', id, type, dst, ws.readyState); if (ws.readyState === 1) ws.send(JSON.stringify({ type, dst, payload })); }, close: () => { clearInterval(s.hb); try { ws.close(); } catch (_) {} } };
       const to = setTimeout(() => { reject(new Error("couldn't reach the connection server")); s.close(); }, 12000);
       ws.onmessage = (e) => {
         let m; try { m = JSON.parse(e.data); } catch (_) { return; }
+        if (m.type !== 'HEARTBEAT') dbg('sig <-', id, m.type, m.src || '', m.payload ? Object.keys(m.payload).join(',') : '');
         if (m.type === 'OPEN') { clearTimeout(to); s.hb = setInterval(() => ws.readyState === 1 && ws.send('{"type":"HEARTBEAT"}'), 5000); resolve(s); return; }
         if (m.type === 'ID-TAKEN') { clearTimeout(to); reject(new Error('ID-TAKEN')); return; }
         if (m.type === 'ERROR' || m.type === 'INVALID-KEY') { clearTimeout(to); reject(new Error((m.payload && m.payload.msg) || m.type)); return; }
         s.on && s.on(m);
       };
-      ws.onerror = () => { clearTimeout(to); reject(new Error("couldn't reach the connection server")); };
-      ws.onclose = () => { clearInterval(s.hb); s.closed = true; s.onclose && s.onclose(); };
+      ws.onerror = () => { dbg('sig error', id); clearTimeout(to); reject(new Error("couldn't reach the connection server")); };
+      ws.onclose = (ev) => { dbg('sig closed', id, ev && ev.code, ev && ev.reason); clearInterval(s.hb); s.closed = true; s.onclose && s.onclose(); };
     });
   }
   const gathered = (pc, ms = 4000) => new Promise((res) => { if (pc.iceGatheringState === 'complete') return res(); const t = setTimeout(res, ms); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); res(); } }); });
@@ -122,7 +124,7 @@
     // make sure the service really relays messages on this network (some firewalls/proxies only half-allow it)
     const nonce = rnd(8);
     const echoed = await new Promise((res) => { const t = setTimeout(() => res(false), 6000); hostSig.on = (m) => { if (m.payload && m.payload.ping === nonce) { clearTimeout(t); res(true); } }; hostSig.onclose = () => { clearTimeout(t); res(false); }; hostSig.send('CANDIDATE', hostIdOf(room), { ping: nonce }); });
-    if (!echoed) console.warn('collab: relay self-test got no echo — continuing anyway');
+    if (!echoed) console.warn('collab: relay self-test got no echo — continuing anyway'); dbg('relay self-test echoed:', echoed);
     hostSig.onclose = null;
     hostKey = await keyFor(room, secret); NET.role = 'host';
     K.netCode = fmt(room + secret);
@@ -160,7 +162,7 @@
         chans[ev.channel.label] = ev.channel;
         if (chans.ctl && chans.media && !g.wired) { g.wired = true; const go = attach(g, chans.ctl, chans.media); if (chans.ctl.readyState === 'open') go(); else chans.ctl.addEventListener('open', go); }
       };
-      pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState) && g.vid) { N.collabRtcClose(g.vid); guests.delete(g.vid); } };
+      pc.onconnectionstatechange = () => { dbg('host pc', pc.connectionState); if (['failed', 'closed'].includes(pc.connectionState) && g.vid) { N.collabRtcClose(g.vid); guests.delete(g.vid); } };
       await pc.setRemoteDescription(offer.sdp); await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc);
       hostSig.send('ANSWER', m.src, { box: await seal(hostKey, { sdp: pc.localDescription }) });
     };
@@ -199,13 +201,13 @@
     });
     ctl.onopen = () => { g.send = framer(ctl, (s) => { let m; try { m = JSON.parse(s); } catch (_) { return; } if (g.onFirst && m.t === 'welcome') { const f = g.onFirst; g.onFirst = null; f(m); return; } K.dispatch(m); }); };
     ctl.onclose = () => { if (gs === g) { gs = null; NET.role = null; if (K.mode === 'guest') K.dispatch({ t: 'end' }); } };
-    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') { g.fail && g.fail(new Error("couldn't connect directly — one of the networks is blocking it")); if (gs === g) ctl.onclose(); } };
+    pc.onconnectionstatechange = () => { dbg('guest pc', pc.connectionState); if (pc.connectionState === 'failed') { g.fail && g.fail(new Error("couldn't connect directly — one of the networks is blocking it")); if (gs === g) ctl.onclose(); } };
     receiver(media, (f) => { const w = NET._waiters.get(f.id); if (w) { NET._waiters.delete(f.id); w.res(f.path); } });
     media.addEventListener('message', (e) => { if (typeof e.data === 'string') { const m = JSON.parse(e.data); if (m.t === 'missing') { const w = NET._waiters.get(m.id); if (w) { NET._waiters.delete(m.id); w.res(null); } } } });
     sig.on = async (m) => { if (m.type === 'ANSWER' && m.payload && m.payload.bad) { g.fail && g.fail(new Error("that code isn't right — check it and try again")); return; } if (m.type === 'ANSWER' && m.payload && m.payload.box) { try { const a = await open(key, m.payload.box); await pc.setRemoteDescription(a.sdp); } catch (_) { g.fail && g.fail(new Error('wrong code')); } } else if (m.type === 'EXPIRE') g.fail && g.fail(new Error('no session with that code — check the code')); };
     // plan B: if a direct link isn't up in time, run everything through the (encrypted) signalling server
     const useTunnel = async () => {
-      if (g.tunneled || g.direct) return; g.tunneled = true; try { pc.close(); } catch (_) {}
+      if (g.tunneled || g.direct) return; g.tunneled = true; dbg('guest: using the tunnel'); try { pc.close(); } catch (_) {}
       const tctl = tunnel(sig, hostIdOf(rm), 'ctl', key), tmedia = tunnel(sig, hostIdOf(rm), 'media', key);
       g.ctl = tctl; g.media = tmedia; g.pc = { close: () => { sig.send('CANDIDATE', hostIdOf(rm), { tun: 'bye' }); tctl.close(); tmedia.close(); setTimeout(() => sig.close(), 300); } };
       const prevOn = sig.on; sig.on = (m) => { if (m.type === 'CANDIDATE' && m.payload && m.payload.tun) { if (m.payload.tun === 'bye') { tctl.close(); return; } const ch = m.payload.tun === 'ctl' ? tctl : m.payload.tun === 'media' ? tmedia : null; if (ch) ch.deliver(m.payload.box); return; } prevOn && prevOn(m); };
