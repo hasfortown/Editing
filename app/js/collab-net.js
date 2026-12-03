@@ -46,7 +46,7 @@
   // ---------- meeting point: several public MQTT brokers at once ----------
   // Every message goes through all brokers that are connected; copies are dropped and order is restored, so one
   // broker being slow, down or blocked doesn't matter. Payloads are already end-to-end encrypted with the code's key.
-  const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt', 'wss://mqtt.eclipseprojects.io:443/mqtt'];
+  const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt', 'wss://mqtt.eclipseprojects.io/mqtt'];
   const brokers = () => { const o = opt('cutroom.brokers'); return o ? o.split(',').map((x) => x.trim()).filter(Boolean) : BROKERS; };
   const TOPIC = (id) => 'cutroom-sig/v2/' + id;
   NET.brokerState = [];
