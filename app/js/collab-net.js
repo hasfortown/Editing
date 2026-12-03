@@ -43,8 +43,55 @@
   async function seal(key, obj) { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(obj))); return { iv: b64(iv), ct: b64(ct) }; }
   async function open(key, box) { const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, key, unb64(box.ct)); return JSON.parse(new TextDecoder().decode(pt)); }
 
-  // ---------- signalling socket (PeerJS server protocol) ----------
+  // ---------- meeting point: several public MQTT brokers at once ----------
+  // Every message goes through all brokers that are connected; copies are dropped and order is restored, so one
+  // broker being slow, down or blocked doesn't matter. Payloads are already end-to-end encrypted with the code's key.
+  const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt', 'wss://mqtt.eclipseprojects.io:443/mqtt'];
+  const brokers = () => { const o = opt('cutroom.brokers'); return o ? o.split(',').map((x) => x.trim()).filter(Boolean) : BROKERS; };
+  const TOPIC = (id) => 'cutroom-sig/v2/' + id;
+  NET.brokerState = [];
   function signal(id) {
+    const ov = opt('cutroom.signal'); if (ov) return signalPeerJS(id); // tests can point at a PeerJS-protocol stand-in
+    return new Promise((resolve, reject) => {
+      const list = brokers(), conns = [], seqOut = {}, streams = new Map(), sn = rnd(8); let settled = 0, opened = false, graceT = null;
+      const s = { on: null, onclose: null, closed: false, id,
+        send: (type, dst, payload) => {
+          const seq = (seqOut[dst] = (seqOut[dst] || 0) + 1);
+          const text = JSON.stringify({ type, src: id, dst, payload, sn, seq });
+          dbg('sig ->', id, type, dst, conns.filter((c) => !c.closed).length + ' brokers');
+          for (const c of conns) if (!c.closed) { try { c.publish(TOPIC(dst), text); } catch (_) {} }
+        },
+        close: () => { s.closed = true; clearTimeout(graceT); conns.forEach((c) => c.close()); } };
+      // put messages from each sender back in order (they can arrive via different brokers)
+      const deliver = (m) => {
+        const key = m.src + '/' + m.sn; let st = streams.get(key);
+        if (!st) { st = { next: 1, buf: new Map(), t: null }; streams.set(key, st); }
+        if (m.seq < st.next || st.buf.has(m.seq)) return; // a copy from another broker
+        st.buf.set(m.seq, m);
+        const flush = () => { while (st.buf.has(st.next)) { const x = st.buf.get(st.next); st.buf.delete(st.next); st.next++; if (x.type !== 'HEARTBEAT') dbg('sig <-', id, x.type, x.src, x.payload ? Object.keys(x.payload).join(',') : ''); s.on && s.on(x); } };
+        flush();
+        if (st.buf.size && !st.t) st.t = setTimeout(() => { st.t = null; if (st.buf.size) { st.next = Math.min(...st.buf.keys()); flush(); } }, 2500); // a message lost everywhere: skip the gap
+      };
+      const done = () => { if (opened) return; opened = true; clearTimeout(graceT); NET.brokerState = conns.map((c) => c.url); resolve(s); };
+      const fail = () => { if (!opened && settled === list.length && !conns.length) reject(new Error("couldn't reach the connection servers")); };
+      list.forEach(async (url) => {
+        try {
+          const c = await C.mqtt.connect(url, 'cr-' + rnd(12).toLowerCase(), { timeout: 9000 });
+          if (s.closed) { c.close(); return; }
+          await c.subscribe(TOPIC(id));
+          c.onmessage = (topic, text) => { let m; try { m = JSON.parse(text); } catch (_) { return; } if (m && m.seq) deliver(m); };
+          c.onclose = () => { dbg('broker closed', url); if (!s.closed && conns.every((x) => x.closed)) { s.closed = true; s.onclose && s.onclose(); } };
+          conns.push(c); dbg('broker ok', url);
+          if (!graceT && !opened) graceT = setTimeout(done, 2500); // give the others a moment so both sides share brokers
+        } catch (e) { dbg('broker failed', url, e.message); }
+        settled++; if (settled === list.length) { if (conns.length) done(); else fail(); }
+      });
+      setTimeout(() => { if (!opened) { if (conns.length) done(); else { reject(new Error("couldn't reach the connection servers")); s.close(); } } }, 14000);
+    });
+  }
+
+  // ---------- older meeting point: PeerJS server protocol (kept for tests / self-hosted servers) ----------
+  function signalPeerJS(id) {
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(`${SIGNAL()}?key=peerjs&id=${encodeURIComponent(id)}&token=${rnd(10).toLowerCase()}&version=1.5.4`);
       const s = { ws, on: null, send: (type, dst, payload) => { dbg('sig ->', id, type, dst, ws.readyState); if (ws.readyState === 1) ws.send(JSON.stringify({ type, dst, payload })); }, close: () => { clearInterval(s.hb); try { ws.close(); } catch (_) {} } };
