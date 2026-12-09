@@ -61,7 +61,7 @@
   L.show = (name) => { const b = C.$(`.rail-btn[data-panel="${name}"]`); if (b) b.click(); };
   L.render = () => {
     panel.innerHTML = '';
-    ({ media: renderMedia, text: renderText, transitions: renderTransitions, filters: renderFilters, elements: renderElements, effects: renderEffects, stickers: renderStickers, overlays: renderOverlays, assets: () => C.assets.render(panel) })[current]();
+    ({ media: renderMedia, text: renderText, transitions: renderTransitions, filters: renderFilters, elements: renderElements, effects: renderEffects, stickers: renderStickers, overlays: renderOverlays, assets: () => C.assets.render(panel), smart: () => C.smart.panel(panel) })[current]();
     C.fillIcons(panel);
   };
 

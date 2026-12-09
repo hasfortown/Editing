@@ -338,6 +338,22 @@ ipcMain.handle('media:extractAudio', async (_e, p, index) => {
   return { ok: true, path: out };
 });
 
+// where are the pauses? (FFmpeg silencedetect) -> [{start, end}] seconds from `start`
+ipcMain.handle('media:silences', async (_e, o = {}) => {
+  const args = ['-hide_banner', '-nostdin', ...(o.start > 0 ? ['-ss', String(o.start)] : []), ...(o.dur > 0 ? ['-t', String(o.dur)] : []), '-i', o.path, '-vn', '-sn', '-dn',
+    '-af', `silencedetect=noise=${Math.round(o.noise ?? -35)}dB:d=${Math.max(0.05, o.min ?? 0.15)}`, '-f', 'null', '-'];
+  const out = []; let cur = null, buf = '';
+  const eat = (line) => {
+    let m = /silence_start:\s*(-?[\d.]+)/.exec(line); if (m) { cur = Math.max(0, +m[1]); return; }
+    m = /silence_end:\s*([\d.]+)/.exec(line); if (m && cur != null) { out.push({ start: cur, end: +m[1] }); cur = null; }
+  };
+  // read as it streams (the stored log is trimmed on long files)
+  const r = await runFFmpeg(args, { onStderr: (d) => { buf += d; const lines = buf.split(/\r?\n/); buf = lines.pop(); lines.forEach(eat); } });
+  if (buf) eat(buf);
+  if (cur != null) out.push({ start: cur, end: o.dur > 0 ? o.dur : cur + 1e6, open: true });
+  return { ok: r.code === 0, silences: out };
+});
+
 ipcMain.handle('media:waveform', async (_e, p) => {
   // Mono 8 kHz float PCM -> 100 peaks per second
   const RATE = 8000, PER = 80;

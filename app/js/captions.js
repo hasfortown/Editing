@@ -111,9 +111,10 @@
       Object.assign(c.caption, { anim: st.anim, style: st.id, hl: extra.hl || st.hl });
     }
   };
-  CP.regroup = (g, max) => {
+  CP.regroup = (g, max, wordsOverride = null) => {
     const list = CP.groupClips(g); if (!list.length) return null;
-    const ref = list[0]; const words = CP.allWords(g); const track = ref.trackId;
+    const ref = list[0]; const words = wordsOverride || CP.allWords(g); const track = ref.trackId;
+    max = max || ref.caption.max || 4;
     const look = { text: C.deep(ref.text), cap: C.deep(ref.caption), y: ref.t.y };
     for (const c of list) delete C.project.clips[c.id];
     const chunks = CP.chunk(words, max); const made = [];
@@ -125,6 +126,14 @@
       made.push(c);
     });
     return made;
+  };
+  // after cutting time out of the video: drop words that were cut, slide the rest (remap: old time -> new time or null)
+  CP.remapAll = (remap) => {
+    const groups = new Set(C.allClips().filter((c) => c.caption).map((c) => c.caption.group));
+    for (const g of groups) {
+      const ws = CP.allWords(g).map((w) => { const s = remap(w.s), e = remap(w.e); return s == null || e == null ? null : { w: w.w, s, e: Math.max(s + 0.05, e) }; }).filter(Boolean);
+      if (ws.length) CP.regroup(g, null, ws); else CP.groupClips(g).forEach((c) => delete C.project.clips[c.id]);
+    }
   };
   // .srt for YouTube & co.
   CP.toSRT = (g) => {

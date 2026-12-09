@@ -673,6 +673,8 @@
         '-',
         { label: 'Detach audio', icon: 'detach', disabled: !(c.kind === 'video' && C.hasAudio(c)), action: () => C.ops.detachAudio(c) },
         { label: 'Freeze frame here', icon: 'freeze', disabled: !(c.kind === 'video' && inside), action: () => C.ops.freeze(c) },
+        { label: 'Remove silences…', icon: 'blade', disabled: !(c.kind === 'audio' || (c.kind === 'video' && C.hasAudio(c))), action: () => { if (!C.selection.has(c.id)) C.select([c.id]); C.smart.silences(); } },
+        { label: 'Edit by transcript…', icon: 'text', disabled: !(c.kind === 'audio' || (c.kind === 'video' && C.hasAudio(c))), action: () => { if (!C.selection.has(c.id)) C.select([c.id]); C.smart.transcriptEditor(); } },
         { label: 'Auto captions…', icon: 'text', disabled: !(c.kind === 'audio' || (c.kind === 'video' && C.hasAudio(c))), action: () => { if (!C.selection.has(c.id)) C.select([c.id]); C.captions.open(); } },
         { label: 'Copy style', icon: 'copy', key: 'Ctrl+Alt+C', action: () => C.qol.copyStyle(c) },
         { label: 'Paste style…', icon: 'copy', key: 'Ctrl+Alt+V', disabled: !C.qol.style || C.qol.style.id === c.id, action: () => { if (!C.selection.has(c.id)) C.select([c.id]); C.qol.pasteDialog(); } },

@@ -1,7 +1,24 @@
 ## Download
-Click **Cutroom-Setup-1.16.0.exe** under *Assets* below, then run it. It updates your existing install.
+Click **Cutroom-Setup-1.17.0.exe** under *Assets* below, then run it. It updates your existing install.
 If Windows SmartScreen says "Windows protected your PC", click **More info → Run anyway**.
 **Collaborating?** Everyone in a session should update to 1.15 — internet joining changed and needs it on both computers.
+
+## What's new in 1.17
+
+- **✨ New Smart panel:** the left-hand rail (and the new **Smart** menu at the top) gathers the tools that do the tedious parts for you. They all run on your computer.
+- **📝 Edit by transcript:**
+  - Cutroom listens to a clip and shows what was said as text.
+  - **Drag across words and press Delete**, and those words are cut out of the video.
+  - **Remove filler words** marks every "um", "uh" and stutter ("to to") in one click.
+  - **Shorten long pauses** trims the silent gaps (shown as ⏸ 1.4s chips you can toggle).
+  - Click any word to jump the playhead there.
+- **✂️ Remove silences (jump cuts):** cuts every pause out of a talking clip in one go.
+  - A live strip shows exactly what will be cut and how much time you save.
+  - Tune it for a quiet room or a noisy one, choose how long a pause must be, and how much breathing room to keep.
+- **🎚️ Auto-duck music:** music turns down whenever someone speaks and comes back up in the pauses, using volume keyframes you can fine-tune.
+  - Choose how far down it goes, how smooth the fade is, and whether it stays down through short pauses.
+- **Every cut keeps everything in sync:** the video and its linked sound are cut together, and everything later on the timeline slides up. Captions drop the cut words and keep the rest on time, and markers move with the content. One **Ctrl+Z** undoes the whole thing.
+- Long videos with lots of volume keyframes now export reliably.
 
 ## What's new in 1.16
 

@@ -1291,3 +1291,27 @@ body.scrubbing, body.scrubbing * { cursor: ew-resize !important; user-select: no
 .mask-other { position: absolute; border: 1.5px dashed rgba(255,61,181,.55); border-radius: 2px; transform-origin: center; cursor: pointer; z-index: 3; }
 .mask-other.ellipse { border-radius: 50%; }
 .mask-other:hover { border-color: #ff3db5; background: rgba(255,61,181,.08); }
+
+/* ---------- v1.17: smart tools ---------- */
+body.mode-photo .menu-btn[data-menu=smart], body.mode-anim .menu-btn[data-menu=smart] { display: none; }
+.smart-card { margin-bottom: 10px; }
+.sm-body { min-width: 640px; }
+.sm-strip { width: 100%; height: 46px; border-radius: 8px; display: block; margin: 6px 0; background: var(--bg-2); }
+.sm-legend { display: flex; gap: 14px; align-items: center; font-size: 12px; color: var(--text-2); margin-bottom: 4px; }
+.sm-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.sm-body .cap-row > label { width: 170px; }
+.duck-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 8px; }
+.duck-cols .ph-chk { font-size: 12.5px; margin: 4px 0; }
+.tx-body { min-width: 760px; }
+.tx-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.tx-doc { max-height: 52vh; overflow-y: auto; padding: 14px 16px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--line-2); font-size: 15px; line-height: 1.9; user-select: none; }
+.tx-doc p { margin: 0 0 10px; }
+.tx-w { padding: 2px 1px; border-radius: 4px; cursor: text; transition: background-color .1s ease, color .1s ease; }
+.tx-w:hover { background: rgba(255,255,255,.08); }
+.tx-w.filler { color: #ffb547; }
+.tx-w.sel { background: rgba(25,211,197,.3); }
+.tx-w.now { box-shadow: inset 0 -2px 0 var(--accent); }
+.tx-w.cut { text-decoration: line-through; text-decoration-color: #ff5470; text-decoration-thickness: 2px; color: rgba(255,255,255,.35); }
+.tx-gap { font-size: 11px; padding: 1px 6px; border-radius: 99px; background: rgba(255,255,255,.08); color: var(--text-2); cursor: pointer; }
+.tx-gap:hover { background: rgba(255,84,112,.25); }
+.tx-gap.cut { background: rgba(255,84,112,.35); color: #fff; text-decoration: line-through; }

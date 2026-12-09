@@ -373,6 +373,7 @@
           { label: 'Speed 2×', icon: 'gauge', disabled: !p || p.kind === 'text' || p.kind === 'image' || p.kind === 'color', action: () => setSpeed(p, 2) },
         ];
       },
+      smart: () => C.smart.TOOLS.map((t) => ({ label: `${t.ico}  ${t.name}`, action: t.run })),
       help: () => [
         { label: 'Appearance & themes…', icon: 'sparkles', action: () => C.theme.open() },
         { label: 'Keyboard shortcuts', icon: 'keyboard', key: '?', action: () => A.showShortcuts() },

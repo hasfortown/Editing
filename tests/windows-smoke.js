@@ -199,6 +199,18 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
       check('auto captions: speech becomes animated captions', made && /welcome/i.test(words) && /channel/i.test(words), words);
       const px = await A.page.evaluate(() => { const c = C.allClips().find((x) => x.caption); const cv = document.createElement('canvas'); cv.width = 640; cv.height = 360; const x = cv.getContext('2d'); C.renderFrame(x, c.start + 0.3, 640, 360, C.engine.getSrc); const d = x.getImageData(0, 0, 640, 360).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] > 200) n++; return n; });
       check('captions are drawn on the video', px > 300, px);
+      // edit by transcript: hear the clip, cut its first word, the clip gets shorter
+      const before = await A.page.evaluate(() => C.allClips().filter((x) => x.kind === 'audio' && /speech/.test(x.name)).reduce((a, x) => a + x.duration, 0));
+      await A.page.evaluate(() => { const c = C.allClips().find((x) => x.kind === 'audio' && /speech/.test(x.name)); C.select([c.id]); C.smart.transcriptEditor(); });
+      const got = await waitFor(A.page, () => document.querySelectorAll('.tx-w').length > 3, null, 180000);
+      const tx = got ? await A.page.evaluate(() => [...document.querySelectorAll('.tx-w')].map((w) => w.textContent).join(' ')) : '';
+      check('edit by transcript: shows the words', got && /channel/i.test(tx), tx);
+      if (got) {
+        await A.page.click('.tx-w[data-i="0"]'); await A.page.keyboard.press('Delete'); await sleep(200);
+        await A.page.click('#txGo'); await sleep(800);
+        const after = await A.page.evaluate(() => C.allClips().filter((x) => x.kind === 'audio' && /speech/.test(x.name)).reduce((a, x) => a + x.duration, 0));
+        check('edit by transcript: cutting a word shortens the clip', after < before - 0.1, { before, after });
+      }
     }
 
     wd = false;

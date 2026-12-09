@@ -147,12 +147,14 @@
     const arr = c.kf && c.kf.volume;
     if (!arr || arr.length < 1) return null;
     const f = (n) => (+n).toFixed(4);
-    let expr = f(arr[arr.length - 1].v);
-    for (let i = arr.length - 2; i >= 0; i--) {
+    // a flat sum of time ranges (no nesting), so even hundreds of keyframes stay a valid FFmpeg expression
+    const parts = [`lt(t,${f(arr[0].t)})*${f(arr[0].v)}`];
+    for (let i = 0; i < arr.length - 1; i++) {
       const a = arr[i], b = arr[i + 1];
-      const seg = a.e === 'hold' ? f(a.v) : `${f(a.v)}+(${f(b.v - a.v)})*(t-${f(a.t)})/${f(Math.max(1e-4, b.t - a.t))}`;
-      expr = `if(lt(t,${f(b.t)}),${seg},${expr})`;
+      const seg = a.e === 'hold' || Math.abs(b.v - a.v) < 1e-6 ? f(a.v) : `(${f(a.v)}+(${f(b.v - a.v)})*(t-${f(a.t)})/${f(Math.max(1e-4, b.t - a.t))})`;
+      parts.push(`gte(t,${f(a.t)})*lt(t,${f(b.t)})*${seg}`);
     }
-    return `if(lt(t,${f(arr[0].t)}),${f(arr[0].v)},${expr})`;
+    parts.push(`gte(t,${f(arr[arr.length - 1].t)})*${f(arr[arr.length - 1].v)}`);
+    return parts.join('+');
   };
 })(window.C);
