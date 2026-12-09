@@ -191,8 +191,9 @@
       const cv = document.createElement('canvas'); cv.className = 'wave';
       cv.width = W * dpr; cv.height = wh * dpr; cv.style.width = W + 'px'; cv.style.height = wh + 'px'; cv.style.top = (H - wh) + 'px';
       const x = cv.getContext('2d'); x.scale(dpr, dpr);
-      if (c.kind === 'video') { x.fillStyle = 'rgba(8,40,30,.9)'; x.fillRect(0, 0, W, wh); }
-      x.fillStyle = c.kind === 'audio' ? 'rgba(160,255,214,.85)' : 'rgba(120,230,190,.85)';
+      const tc = C.theme ? C.theme.colors() : {};
+      if (c.kind === 'video') { x.fillStyle = tc.waveBg || 'rgba(8,40,30,.9)'; x.fillRect(0, 0, W, wh); }
+      x.fillStyle = tc.wave || (c.kind === 'audio' ? 'rgba(160,255,214,.85)' : 'rgba(120,230,190,.85)');
       const peaks = r.peaks; const mid = c.kind === 'audio' ? wh * 0.55 : wh / 2;
       const amp = (c.kind === 'audio' ? wh * 0.42 : wh * 0.46) * Math.min(1.6, c.volume);
       for (let px = 0; px < W; px++) {
@@ -220,7 +221,8 @@
     const steps = [1 / C.fps(), 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
     let major = steps.find((s) => s * pps >= 90) || 600;
     const minor = major / (major >= 1 ? 5 : 2);
-    rctx.strokeStyle = '#3a3d4a'; rctx.fillStyle = '#8b8f9e'; rctx.font = '10.5px Consolas, monospace'; rctx.lineWidth = 1;
+    const tc = C.theme ? C.theme.colors() : {};
+    rctx.strokeStyle = tc.tick || '#3a3d4a'; rctx.fillStyle = tc.text || '#8b8f9e'; rctx.font = '10.5px Consolas, monospace'; rctx.lineWidth = 1;
     rctx.beginPath();
     for (let t = Math.floor(t0 / minor) * minor; t <= t1; t += minor) {
       const x = Math.round((t - t0) * pps) + 0.5;
@@ -238,7 +240,7 @@
     if (rg) {
       const a = (rg.in - t0) * pps, b = (rg.out - t0) * pps;
       rctx.fillStyle = 'rgba(0,0,0,.35)'; rctx.fillRect(0, 0, Math.max(0, a), h); rctx.fillRect(Math.max(0, b), 0, w, h);
-      rctx.fillStyle = '#19d3c5'; rctx.fillRect(a, 0, b - a, 4);
+      rctx.fillStyle = tc.accent || '#19d3c5'; rctx.fillRect(a, 0, b - a, 4);
     }
     // work area / duration shade
     const dx = (C.duration() - t0) * pps;

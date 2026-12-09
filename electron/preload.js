@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer, webUtils } = require('electron');
+const { contextBridge, ipcRenderer, webUtils, webFrame } = require('electron');
 
 contextBridge.exposeInMainWorld('native', {
   platform: process.platform,
@@ -91,6 +91,13 @@ contextBridge.exposeInMainWorld('native', {
   photoAutoPath: (n) => ipcRenderer.invoke('photo:autoPath', n),
   voiceProcess: (o) => ipcRenderer.invoke('voice:process', o),
   setTitleBar: (o) => ipcRenderer.invoke('win:titlebar', o),
+  scenes: (o) => ipcRenderer.invoke('media:scenes', o),
+  loudness: (o) => ipcRenderer.invoke('media:loudness', o),
+  versionsSave: (key, meta, text) => ipcRenderer.invoke('versions:save', key, meta, text),
+  versionsList: (key) => ipcRenderer.invoke('versions:list', key),
+  versionsRead: (key, ts) => ipcRenderer.invoke('versions:read', key, ts),
+  setZoom: (f) => { const z = Math.max(0.7, Math.min(1.5, +f || 1)); try { webFrame.setZoomFactor(z); } catch (_) {} return z; },
+  getZoom: () => { try { return webFrame.getZoomFactor(); } catch (_) { return 1; } },
   lutOpen: () => ipcRenderer.invoke('lut:open'),
   decOpen: (o) => ipcRenderer.invoke('dec:open', o),
   decNext: (k, skip) => ipcRenderer.invoke('dec:next', k, skip),

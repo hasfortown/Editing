@@ -9,6 +9,48 @@ A fast, clean multi-track video editor for Windows. It has a modern dark interfa
 3. Follow the setup wizard. It installs only for your user, so no admin rights are needed, and it adds Start Menu and desktop shortcuts.
 4. To uninstall, go to **Settings → Apps → Cutroom → Uninstall**.
 
+## What's new in 1.19
+
+- **🎨 New Appearance studio:** click the **✨** button at the top (or **Help → Appearance & themes…**). It has four tabs.
+  - **Themes:**
+    - **19 themes.** Dark: Dark, Midnight, Neon, Synthwave, Deep sea, Forest, Sunset, Ember, Coffee, Slate, Mono and High contrast. Light: Light, Paper, Rose, Lavender, Glacier, Matcha and Sand.
+    - **🎲 Surprise me** makes a brand-new theme and gives it a name.
+    - **Save as my theme** keeps your favourites in a "My themes" row.
+    - **Follow Windows** switches between a day theme and a night theme when Windows changes between light and dark.
+  - **Colours:**
+    - Pick any **accent colour**, or a **two-colour gradient accent**.
+    - **Build your own theme** from a hue, a richness slider and dark or light mode.
+    - **Backgrounds:** 11 gradients, or **your own picture** behind the whole app, with blur and darken sliders.
+    - **See-through panels** let your background show through.
+    - **Clip colours:** 8 palettes for the timeline (Classic, Vivid, Pastel, Neon, Ocean, Sunset, Mono, or match the theme).
+  - **Layout:**
+    - **Interface size** from 80% to 130%.
+    - **Density:** compact, cozy or roomy.
+    - **Corner roundness**, **5 fonts**, a **glow** effect, and an option to **turn animations off**.
+  - **Share:** copy a theme as a code and send it to a friend, or save and open `.cuttheme` files.
+- **✨ A more polished look everywhere:**
+  - Deeper panels, an accent line on the top bar, gradient buttons and sliders, and a tidier tool rail that fits every tool.
+  - Notifications now show a countdown bar.
+  - The timeline playhead, ruler and waveforms follow your theme.
+  - **The home screen follows your theme too.** Its animated background, cards and title take your theme's colours, and light themes are now easy to read.
+- **🎞️ Split at scene changes** (Smart panel or Smart menu): finds every cut in a long video and splits it there, or just drops markers.
+  - Choose how sensitive it is (a few, normal or many cuts) and preview every scene as a thumbnail first.
+  - Linked audio is split along with the video.
+- **🔊 Even out volume** (Smart panel or Smart menu): makes every clip equally loud, the way YouTube, TikTok and Spotify measure it.
+  - Targets: −14, −16 or −20 LUFS.
+  - Music is spotted automatically and kept **12 dB under voices**, so it never drowns anyone out.
+  - Nothing is pushed so loud it distorts.
+  - Every clip gets a meter and a tick-box, so you choose exactly which clips change. It's all one undo step.
+- **🕘 Version history** (**File → Version history…**):
+  - Cutroom keeps a copy every time you save, plus a quiet auto-save every few minutes while you work.
+  - **📌 Save a version now** with a name like "before the big re-cut".
+  - Each version shows a thumbnail, its length and its clip count. **Restore** brings any version back, and keeps a "Before restore" copy so you can change your mind.
+- **🎯 Focus mode:** press **`** (the key left of 1) or click the new button above the player to hide the side panels and give the player the whole width. Press it again to bring them back.
+- **⌘ Command palette (Ctrl+K)** gained: Surprise me, Glow, Interface bigger/smaller/100%, Version history, Focus mode, Split at scene changes and Even out volume.
+- **Fixes:**
+  - The play button's icon no longer disappears on gradient or picture backgrounds.
+  - The Appearance window's header icon is no longer oversized.
+
 ## What's new in 1.18
 
 - **🏠 A home screen you can make your own:** click **✎ Customise** at the top of the home screen.

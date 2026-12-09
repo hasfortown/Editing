@@ -30,7 +30,7 @@
     } catch (e) { console.warn('Autosave restore failed', e); C.newProject(); }
     try { const ts = JSON.parse(localStorage.getItem('cutroom.tlh') || 'null'); if (ts) document.documentElement.style.setProperty('--tl-h', ts + 'px'); } catch (_) {}
 
-    C.engine.init(); C.tl.init(); C.preview.init(); C.inspector.init(); C.library.init(); await C.home.init(); C.homeCustom && C.homeCustom.init(); C.penMask.init(); C.puppet.init(); C.easy.init(); C.crop.init(); C.qol.init(); C.collabLive.init(); C.tracker.init(); C.assets.init(); C.cutting.init();
+    C.engine.init(); C.tl.init(); C.preview.init(); C.inspector.init(); C.library.init(); await C.home.init(); C.homeCustom && C.homeCustom.init(); C.versions && C.versions.init(); C.penMask.init(); C.puppet.init(); C.easy.init(); C.crop.init(); C.qol.init(); C.collabLive.init(); C.tracker.init(); C.assets.init(); C.cutting.init();
     C.$$('#modeSwitch button').forEach((b) => (b.onclick = () => C.setMode(b.dataset.m)));
     wireTopbar(); wireTransport(); wireTimelineToolbar(); wireKeys(); wireDrop(); wireResizer(); wireMenus();
     A.afterLoad();
@@ -312,6 +312,7 @@
         { label: 'Open…', icon: 'folder', key: 'Ctrl+O', action: A.open },
         { label: 'Save', icon: 'save', key: 'Ctrl+S', action: () => A.save() },
         { label: 'Save as…', icon: 'save', key: 'Ctrl+Shift+S', action: () => A.save(true) },
+        { label: 'Version history…', icon: 'clock', action: () => C.versions.open() },
         '-',
         { label: 'Import media…', icon: 'upload', key: 'Ctrl+I', action: () => A.importDialog() },
         '-',
@@ -376,6 +377,7 @@
       smart: () => C.smart.TOOLS.map((t) => ({ label: `${t.ico}  ${t.name}`, action: t.run })),
       help: () => [
         { label: 'Appearance & themes…', icon: 'sparkles', action: () => C.theme.open() },
+        { label: 'Focus mode', icon: 'focus', key: '`', action: () => C.focusMode.toggle() },
         { label: 'Keyboard shortcuts', icon: 'keyboard', key: '?', action: () => A.showShortcuts() },
         { label: 'Command palette', icon: 'command', key: 'Ctrl+K', action: () => C.palette.open() },
         { label: 'Open developer tools', icon: 'info', key: 'F12', action: () => {} },
@@ -398,7 +400,7 @@
       ['Playback', [['Play / pause', 'Space'], ['Shuttle', 'J / K / L'], ['Frame step', '← / →'], ['Jump 1 second', 'Shift + ← / →'], ['Previous / next edit', '↑ / ↓'], ['Start / end', 'Home / End'], ['In / out point', 'I / O'], ['Clear in/out', 'Alt + X']]],
       ['Editing', [['Split at playhead', 'S  or  Ctrl + B'], ['Blade / select tool', 'B / V'], ['Delete / ripple delete', 'Del / Shift + Del'], ['Copy / cut / paste', 'Ctrl + C / X / V'], ['Duplicate', 'Ctrl + D'], ['Duplicate by dragging', 'Alt + drag'], ['Nudge clip', 'Alt + ← / →'], ['Move clip on the player', 'Arrows while hovering the player (Shift = 10px)'], ['Copy / paste style', 'Ctrl + Alt + C / V'], ['Link / unlink clips', 'Ctrl + L / Ctrl + Shift + L'], ['Pick one of linked clips', 'Alt + click'], ['Fit / fill frame', 'F / Shift + F'], ['Undo history', 'H'], ['Add text', 'T'], ['Add marker', 'M'], ['Record voiceover', 'R'], ['Undo / redo', 'Ctrl + Z / Ctrl + Y']]],
       ['Selecting', [['Select / add to selection', 'Click / Ctrl + click'], ['Select a range of clips', 'Shift + click'], ['Box select', 'Drag on empty track'], ['Next / previous clip', 'Tab / Shift + Tab'], ['Select all / none', 'Ctrl + A / Ctrl + Shift + A'], ['Group / ungroup', 'Ctrl + G / Ctrl + Shift + G'], ['Rename', 'F2']]],
-      ['App', [['Command palette', 'Ctrl + K'], ['Import / Save / Open', 'Ctrl + I / S / O'], ['Export', 'Ctrl + E'], ['Zoom timeline', 'Ctrl + wheel, + / −'], ['Fit timeline', 'Shift + Z'], ['Snapping', 'N'], ['Pan timeline', 'Middle-mouse drag'], ['Scrub a setting', 'Drag its name left / right'], ['Maths in number boxes', 'e.g. 1920/2 or *2'], ['This list', '?']]],
+      ['App', [['Command palette', 'Ctrl + K'], ['Import / Save / Open', 'Ctrl + I / S / O'], ['Export', 'Ctrl + E'], ['Zoom timeline', 'Ctrl + wheel, + / −'], ['Fit timeline', 'Shift + Z'], ['Snapping', 'N'], ['Pan timeline', 'Middle-mouse drag'], ['Scrub a setting', 'Drag its name left / right'], ['Maths in number boxes', 'e.g. 1920/2 or *2'], ['Focus mode (hide side panels)', '`'], ['This list', '?']]],
     ];
     C.modal(`<div class="modal-head"><h2>Keyboard shortcuts</h2><button class="icon-btn" data-close>${C.icon('x')}</button></div><div class="modal-body"><div class="sc-grid">${groups.map(([g, list]) => `<div><h4 class="pk-cat">${g}</h4><div class="shortcut-list">${list.map(([a, k]) => `<span>${a}</span><span class="kbd">${k}</span>`).join('')}</div></div>`).join('')}</div></div>`, { cls: 'wide' });
   };

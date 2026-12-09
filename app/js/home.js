@@ -193,9 +193,19 @@
   // ---------- animated background + card previews ----------
   const mouse = { x: -999, y: -999, t: 0 };
   Hm.restartBg = () => startBg();
+  C.on('theme', () => { if (el && el.classList.contains('show')) startBg(); });
   function startBg() {
     const cv = el.querySelector('.home-bg'); const cx = cv.getContext('2d');
-    const blobs = [['#19d3c5', 0.2, 0.3], ['#6d5cff', 0.75, 0.25], ['#ff3d9a', 0.6, 0.8], ['#1aa5ff', 0.15, 0.85]];
+    // colours follow the theme (accent, second accent and two harmonies), light themes get a soft pastel version
+    const TH = C.theme, U = TH && TH.util, pal = TH ? TH.palette() : null;
+    const acc = (TH && (TH.cfg.accent || (pal && pal.accent))) || '#19d3c5';
+    const acc2 = (TH && TH.cfg.accent2 && TH.cfg.accent2 !== 'none' ? TH.cfg.accent2 : pal && pal.accent2) || null;
+    const light = !!(pal && pal.base.scheme === 'light');
+    const h0 = U ? U.hueOf(acc) : 175;
+    const hx = (h, s, l) => (U ? U.hsl(h, s, l) : '#6d5cff');
+    const TC = { light, acc, base: light ? pal.base.bg : U ? U.mix(pal ? pal.base.bg : '#06070a', '#000000', 0.45) : '#06070a', dot: light ? '60,70,95' : '220,240,255', rgba: (h, a) => (U ? U.rgba(h, a) : `rgba(25,211,197,${a})`) };
+    TC.ribbons = [TC.rgba(acc, light ? 0.1 : 0.07), TC.rgba(acc2 || hx(h0 + 70, 75, 62), light ? 0.1 : 0.07), TC.rgba(hx(h0 + 150, 80, 60), light ? 0.07 : 0.05)];
+    const blobs = [[acc, 0.2, 0.3], [acc2 || hx(h0 + 70, 75, 60), 0.75, 0.25], [hx(h0 + 150, 80, 58), 0.6, 0.8], [hx(h0 - 40, 80, 56), 0.15, 0.85]];
     const pts = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), vx: (Math.random() - 0.5) * 0.00025, vy: (Math.random() - 0.5) * 0.00025, r: 0.6 + Math.random() * 1.6 }));
     const arts = [...el.querySelectorAll('.ec-art')].map((c) => ({ c, x: c.getContext('2d'), kind: c.dataset.art }));
     const t0 = performance.now();
@@ -215,18 +225,18 @@
       if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
       cx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const t = (performance.now() - t0) / 1000;
-      cx.globalCompositeOperation = 'source-over'; cx.fillStyle = '#06070a'; cx.fillRect(0, 0, W, H);
-      cx.globalCompositeOperation = 'lighter';
+      cx.globalCompositeOperation = 'source-over'; cx.fillStyle = TC.base; cx.fillRect(0, 0, W, H);
+      cx.globalCompositeOperation = TC.light ? 'source-over' : 'lighter';
       blobs.forEach(([col, bx, by], i) => {
         const x = (bx + Math.sin(t * 0.13 + i * 1.7) * 0.18) * W, y = (by + Math.cos(t * 0.11 + i * 2.3) * 0.16) * H, r = Math.max(W, H) * (0.42 + Math.sin(t * 0.2 + i) * 0.06);
-        const g = cx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col + '40'); g.addColorStop(1, col + '00'); cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+        const g = cx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col + (TC.light ? '2e' : '40')); g.addColorStop(1, col + '00'); cx.fillStyle = g; cx.fillRect(0, 0, W, H);
       });
       // aurora ribbons
       for (let k = 0; k < 3; k++) {
         cx.beginPath(); const base = H * (0.18 + k * 0.09);
         for (let x = 0; x <= W; x += 24) { const y = base + Math.sin(x * 0.004 + t * (0.35 + k * 0.1) + k) * 40 + Math.sin(x * 0.011 - t * 0.5) * 14; x ? cx.lineTo(x, y) : cx.moveTo(x, y); }
         cx.lineTo(W, 0); cx.lineTo(0, 0); cx.closePath();
-        const g = cx.createLinearGradient(0, 0, 0, base + 60); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, ['rgba(25,211,197,.07)', 'rgba(124,92,255,.07)', 'rgba(255,61,154,.05)'][k]); cx.fillStyle = g; cx.fill();
+        const g = cx.createLinearGradient(0, 0, 0, base + 60); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, TC.ribbons[k]); cx.fillStyle = g; cx.fill();
       }
       cx.globalCompositeOperation = 'source-over';
       // interactive constellation
@@ -236,9 +246,9 @@
         if (near) { const dx = p.x * W - mouse.x, dy = p.y * H - mouse.y, d = Math.hypot(dx, dy); if (d < 140 && d > 0) { p.x += (dx / d) * 0.0009; p.y += (dy / d) * 0.0009; } }
       }
       cx.lineWidth = 1;
-      for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) { const a = pts[i], b = pts[j]; const d = Math.hypot((a.x - b.x) * W, (a.y - b.y) * H); if (d < 130) { cx.strokeStyle = `rgba(140,220,255,${(1 - d / 130) * 0.16})`; cx.beginPath(); cx.moveTo(a.x * W, a.y * H); cx.lineTo(b.x * W, b.y * H); cx.stroke(); } }
-      if (near) for (const p of pts) { const d = Math.hypot(p.x * W - mouse.x, p.y * H - mouse.y); if (d < 180) { cx.strokeStyle = `rgba(25,211,197,${(1 - d / 180) * 0.35})`; cx.beginPath(); cx.moveTo(p.x * W, p.y * H); cx.lineTo(mouse.x, mouse.y); cx.stroke(); } }
-      for (const p of pts) { cx.fillStyle = 'rgba(220,240,255,.7)'; cx.beginPath(); cx.arc(p.x * W, p.y * H, p.r, 0, 6.283); cx.fill(); }
+      for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) { const a = pts[i], b = pts[j]; const d = Math.hypot((a.x - b.x) * W, (a.y - b.y) * H); if (d < 130) { cx.strokeStyle = `rgba(${TC.dot},${(1 - d / 130) * 0.16})`; cx.beginPath(); cx.moveTo(a.x * W, a.y * H); cx.lineTo(b.x * W, b.y * H); cx.stroke(); } }
+      if (near) for (const p of pts) { const d = Math.hypot(p.x * W - mouse.x, p.y * H - mouse.y); if (d < 180) { cx.strokeStyle = TC.rgba(TC.acc, (1 - d / 180) * 0.35); cx.beginPath(); cx.moveTo(p.x * W, p.y * H); cx.lineTo(mouse.x, mouse.y); cx.stroke(); } }
+      for (const p of pts) { cx.fillStyle = `rgba(${TC.dot},.7)`; cx.beginPath(); cx.arc(p.x * W, p.y * H, p.r, 0, 6.283); cx.fill(); }
       for (const a of arts) drawArt(a, t);
       raf = bgMode === 'calm' ? null : requestAnimationFrame(loop);
     };
@@ -264,8 +274,9 @@
       const ph = (t * 0.9) % 1; const bx = (q) => w * 0.15 + ((q % 1) * w * 0.7); const by = (q) => h * 0.72 - Math.abs(Math.sin(q * Math.PI * 2)) * h * 0.5;
       for (let k = 4; k >= 1; k--) { const q = ph - k * 0.04; if (q < 0) continue; x.globalAlpha = 0.12 * (5 - k); x.fillStyle = k % 2 ? '#ff3b5c' : '#19c37d'; x.beginPath(); x.arc(bx(q), by(q), 12, 0, 6.283); x.fill(); }
       x.globalAlpha = 1; const sq = by(ph) > h * 0.68 ? 0.75 : 1; x.fillStyle = '#ffd84d'; x.beginPath(); x.ellipse(bx(ph), by(ph) + (1 - sq) * 6, 13 / sq, 13 * sq, 0, 0, 6.283); x.fill();
-      x.fillStyle = 'rgba(255,255,255,.25)'; x.fillRect(w * 0.1, h * 0.72 + 13, w * 0.8, 2);
-      for (let i = 0; i < 12; i++) { x.fillStyle = i === Math.floor(ph * 12) ? '#19d3c5' : 'rgba(255,255,255,.18)'; x.fillRect(w * 0.1 + i * (w * 0.8 / 12), h * 0.88, w * 0.8 / 12 - 3, 8); }
+      const lt = document.body.classList.contains('theme-light'); const ink = lt ? '30,40,70' : '255,255,255'; const acc = (C.theme && C.theme.colors && C.theme.colors().accent) || '#19d3c5';
+      x.fillStyle = `rgba(${ink},.25)`; x.fillRect(w * 0.1, h * 0.72 + 13, w * 0.8, 2);
+      for (let i = 0; i < 12; i++) { x.fillStyle = i === Math.floor(ph * 12) ? acc : `rgba(${ink},.18)`; x.fillRect(w * 0.1 + i * (w * 0.8 / 12), h * 0.88, w * 0.8 / 12 - 3, 8); }
     }
   }
 })(window.C);

@@ -354,6 +354,52 @@ ipcMain.handle('media:silences', async (_e, o = {}) => {
   return { ok: r.code === 0, silences: out };
 });
 
+// scene changes (hard cuts) in a clip — FFmpeg's scene score on a small copy of each frame
+ipcMain.handle('media:scenes', async (_e, o = {}) => {
+  const th = Math.max(0.05, Math.min(0.9, +o.threshold || 0.32));
+  const args = ['-hide_banner', '-nostdin', ...(o.start > 0 ? ['-ss', String(o.start)] : []), ...(o.dur > 0 ? ['-t', String(o.dur)] : []), '-i', o.path, '-an', '-sn', '-dn',
+    '-vf', `scale=320:-2,select='gt(scene,${th})',showinfo`, '-f', 'null', '-'];
+  const out = []; let buf = '';
+  const eat = (line) => { const m = /\[Parsed_showinfo[^\]]*\].*?pts_time:\s*([\d.]+)/.exec(line); if (m) out.push(+m[1]); };
+  const r = await runFFmpeg(args, { onStderr: (d) => { buf += d; const lines = buf.split(/\r?\n/); buf = lines.pop(); lines.forEach(eat); } });
+  if (buf) eat(buf);
+  return { ok: r.code === 0, times: out };
+});
+// integrated loudness (LUFS) of a stretch of audio — EBU R128, the measure YouTube / TikTok / Spotify use
+ipcMain.handle('media:loudness', async (_e, o = {}) => {
+  const args = ['-hide_banner', '-nostdin', ...(o.start > 0 ? ['-ss', String(o.start)] : []), ...(o.dur > 0 ? ['-t', String(o.dur)] : []), '-i', o.path, '-vn', '-sn', '-dn',
+    '-af', 'ebur128=framelog=quiet:peak=sample', '-f', 'null', '-'];
+  let log = '';
+  const r = await runFFmpeg(args, { onStderr: (d) => { log += d; if (log.length > 200000) log = log.slice(-20000); } });
+  const sum = log.slice(log.lastIndexOf('Summary:'));
+  const I = /I:\s*(-?[\d.]+|-inf)\s*LUFS/.exec(sum), P = /Peak:\s*(-?[\d.]+|-inf)\s*dBFS/.exec(sum);
+  const num = (m) => (m && m[1] !== '-inf' ? +m[1] : null);
+  return { ok: r.code === 0 && !!I, lufs: num(I), peak: num(P) };
+});
+
+// ---------------- version history: a copy of the project every time you save (and every few minutes of work) ----------------
+const verDir = (key) => path.join(userDir(), 'versions', crypto.createHash('sha1').update(String(key || 'untitled')).digest('hex').slice(0, 20));
+ipcMain.handle('versions:save', async (_e, key, meta = {}, text = '') => {
+  if (!text || text.length > 64 * 1024 * 1024) return { ok: false };
+  const dir = verDir(key); await fsp.mkdir(dir, { recursive: true });
+  const hash = crypto.createHash('sha1').update(text.replace(/"savedAt":\s*"[^"]*",?/, '')).digest('hex');
+  const list = (await fsp.readdir(dir).catch(() => [])).filter((f) => /^\d+\.json$/.test(f)).sort();
+  if (list.length) { try { const last = JSON.parse(await fsp.readFile(path.join(dir, list[list.length - 1]), 'utf8')); if (last.hash === hash) return { ok: true, same: true }; } catch (_) {} }
+  const ts = Date.now();
+  await fsp.writeFile(path.join(dir, ts + '.cutroom'), text, 'utf8');
+  await fsp.writeFile(path.join(dir, ts + '.json'), JSON.stringify(Object.assign({}, meta, { ts, hash, size: text.length })), 'utf8');
+  // keep the newest 40
+  const all = [...list, ts + '.json'];
+  for (const f of all.slice(0, Math.max(0, all.length - 40))) { const id = f.replace('.json', ''); await fsp.rm(path.join(dir, id + '.json'), { force: true }); await fsp.rm(path.join(dir, id + '.cutroom'), { force: true }); }
+  return { ok: true, ts };
+});
+ipcMain.handle('versions:list', async (_e, key) => {
+  const dir = verDir(key); const files = (await fsp.readdir(dir).catch(() => [])).filter((f) => /^\d+\.json$/.test(f)).sort().reverse();
+  const out = []; for (const f of files) { try { out.push(JSON.parse(await fsp.readFile(path.join(dir, f), 'utf8'))); } catch (_) {} }
+  return out;
+});
+ipcMain.handle('versions:read', async (_e, key, ts) => { try { return await fsp.readFile(path.join(verDir(key), String(+ts) + '.cutroom'), 'utf8'); } catch (_) { return null; } });
+
 ipcMain.handle('media:waveform', async (_e, p) => {
   // Mono 8 kHz float PCM -> 100 peaks per second
   const RATE = 8000, PER = 80;

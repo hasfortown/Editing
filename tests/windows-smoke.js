@@ -70,6 +70,16 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
     await A.page.evaluate((p) => C.importPaths([p], { addToTimeline: true }), multi);
     await waitFor(A.page, () => C.allClips().filter((c) => c.kind === 'audio').length >= 3, null, 90000);
     check('video with 3 audio tracks gets 3 audio layers', await A.page.evaluate(() => C.allClips().filter((c) => c.kind === 'audio').length) === 3);
+    // ---- 1.19: themes, scene detection, loudness and version history on the bundled FFmpeg ----
+    const look = await A.page.evaluate(() => { C.theme.use('lavender'); const light = document.body.classList.contains('theme-light'); const acc = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(); const code = C.theme.code(); C.theme.use('dark'); const back = C.theme.readCode(code); C.theme.use('dark'); return { light, acc, back: !!back }; });
+    check('themes apply (light theme + accent + share code)', look.light && !!look.acc && look.back, look);
+    const scn = await A.page.evaluate((p) => window.native.scenes({ path: p, threshold: 0.32 }), multi);
+    check('scene detection runs on the bundled FFmpeg', scn && scn.ok && Array.isArray(scn.times), scn);
+    const loud = await A.page.evaluate((p) => window.native.loudness({ path: p }), multi);
+    check('loudness measure (LUFS) works', loud && loud.ok && typeof loud.lufs === 'number' && loud.lufs < 0, loud);
+    const ver = await A.page.evaluate(async () => { const r = await C.versions.snapshot('Named', 'smoke'); const list = await window.native.versionsList(C.project.id || C.UI.filePath || 'untitled'); return { ok: !!(r && r.ok), n: list.length, note: list[0] && list[0].note }; });
+    check('version history keeps a copy', ver.ok && ver.n >= 1, ver);
+
     await A.page.evaluate(() => C.act('t', () => { const c = C.ops.addText(null, 0.5); c.text.content = 'Hello from Windows'; }));
     const hosted = await A.page.evaluate(() => C.collab.host('Alex'));
     check('host opens a session', hosted === true);

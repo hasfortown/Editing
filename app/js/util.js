@@ -19,6 +19,8 @@ window.C = window.C || {};
     nextFrame: '<path d="m9 18 6-6-6-6"/>',
     loop: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
     camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    focus: '<path d="M4 8V5a1 1 0 0 1 1-1h3"/><path d="M16 4h3a1 1 0 0 1 1 1v3"/><path d="M20 16v3a1 1 0 0 1-1 1h-3"/><path d="M8 20H5a1 1 0 0 1-1-1v-3"/><rect x="8" y="9" width="8" height="6" rx="1"/>',
     fullscreen: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
     cursor: '<path d="m4 4 7.07 17 2.51-7.39L21 11.07z"/>',
     blade: '<circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/>',
@@ -174,7 +176,7 @@ window.C = window.C || {};
 
   C.toast = (msg, kind = 'ok', ms = 3200) => {
     if (kind === 'error') kind = 'err';
-    const el = C.h(`<div class="toast ${kind === 'err' ? 'err' : ''}"><span class="ico">${C.icon(kind === 'err' ? 'alert' : kind === 'info' ? 'info' : 'check')}</span><span>${C.esc(msg)}</span></div>`);
+    const el = C.h(`<div class="toast ${kind === 'err' ? 'err' : kind === 'info' ? 'info' : 'ok'}"><span class="ico">${C.icon(kind === 'err' ? 'alert' : kind === 'info' ? 'info' : 'check')}</span><span>${C.esc(msg)}</span><i class="toast-bar" style="animation-duration:${ms}ms"></i></div>`);
     C.$('#toasts').appendChild(el);
     setTimeout(() => { el.style.transition = 'opacity .25s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 260); }, ms);
     return el;
