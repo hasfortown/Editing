@@ -29,6 +29,12 @@ jobs:
           New-Item -ItemType Directory -Force -Path vendor/ffmpeg/win32 | Out-Null
           Copy-Item ffmpeg-tmp/*/bin/ffmpeg.exe vendor/ffmpeg/win32/
 
+      - name: Probe FFmpeg builds with speech-to-text (whisper)
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: pwsh
+        run: ./tests/whisper-probe.ps1
+
       - name: Probe the internet meeting points (MQTT brokers)
         continue-on-error: true
         timeout-minutes: 5
