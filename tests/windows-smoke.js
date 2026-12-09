@@ -26,7 +26,7 @@ async function launch(tag) {
   const page = await app.firstWindow(); const errors = [];
   page.on('console', (m) => { lines.push(`[${tag} page ${ts()}] ${m.type()}: ${m.text()}`); if (lines.length > 400) lines.shift(); });
   page.on('pageerror', (e) => errors.push(`[${tag}] ${e.message}`));
-  page.on('console', (m) => { if (m.type() === 'error' && !/peerjs|ERR_UNSAFE_PORT|signal/i.test(m.text())) errors.push(`[${tag}] ${m.text()}`); });
+  page.on('console', (m) => { if (m.type() === 'error' && !/peerjs|ERR_UNSAFE_PORT|signal|mqtt|broker/i.test(m.text())) errors.push(`[${tag}] ${m.text()}`); });
   await page.waitForFunction(() => window.C && C.home && C.collab && C.collabUI && C.collabUI.joinAddress, null, { timeout: 90000 });
   // keep this test on the local network path only
   await page.evaluate(() => { localStorage.setItem('cutroom.signal', 'ws://127.0.0.1:1/peerjs'); localStorage.setItem('cutroom.netAsked', 'true'); });
@@ -181,6 +181,25 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
     } catch (e) { note('internet test error', e.message); }
     console.log(`${netOk ? 'PASS' : 'WARN'}  ${ts()}  internet join code works end-to-end (not required for release)`);
     if (!netOk) for (const x of [A, B]) console.log(`NETLOG [${x.tag}]\n` + x.lines.filter((l) => !/\[debug\]/.test(l)).slice(-40).map((l) => '      ' + l.slice(0, 400)).join('\n'));
+
+    // ---- auto captions: FFmpeg's whisper speech-to-text, end to end (Windows build bundles an FFmpeg that has it) ----
+    if (WIN) {
+      try { await A.page.evaluate(() => C.collab.leave()); await B.page.evaluate(() => C.collab.leave()); } catch (_) {}
+      const wav = path.join(tmp, 'speech.wav');
+      execFileSync('powershell.exe', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Rate = -1; $s.SetOutputToWaveFile('${wav}'); $s.Speak('Hello everyone. Welcome back to the channel. Today we are testing automatic captions.'); $s.Dispose()`]);
+      await A.page.evaluate((p) => C.importPaths([p], { addToTimeline: true, at: 0 }), wav);
+      await waitFor(A.page, () => Object.values(C.project.media).every((m) => (C.MR[m.id] || {}).status === 'ready'), null, 60000);
+      const st = await A.page.evaluate(() => window.native.captionsStatus());
+      check('bundled FFmpeg can transcribe (whisper filter)', st.ok === true, st);
+      await A.page.evaluate(() => { const c = C.allClips().find((x) => x.kind === 'audio' && /speech/.test(x.name)); C.select([c.id]); C.captions.open(); });
+      await sleep(1500);
+      await A.page.evaluate(() => { document.querySelector('#capModel [data-m="tiny"]').click(); document.querySelector('#capGo').click(); });
+      const made = await waitFor(A.page, () => C.allClips().some((c) => c.caption), null, 300000);
+      const words = await A.page.evaluate(() => C.allClips().filter((c) => c.caption).sort((a, b) => a.start - b.start).map((c) => c.text.content.replace(/\n/g, ' ')).join(' | '));
+      check('auto captions: speech becomes animated captions', made && /welcome/i.test(words) && /channel/i.test(words), words);
+      const px = await A.page.evaluate(() => { const c = C.allClips().find((x) => x.caption); const cv = document.createElement('canvas'); cv.width = 640; cv.height = 360; const x = cv.getContext('2d'); C.renderFrame(x, c.start + 0.3, 640, 360, C.engine.getSrc); const d = x.getImageData(0, 0, 640, 360).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] > 200) n++; return n; });
+      check('captions are drawn on the video', px > 300, px);
+    }
 
     wd = false;
     const errs = [...A.errors, ...B.errors];

@@ -109,6 +109,7 @@
       ctx.restore();
     }
     const fill = fillFor(ctx, tx, ms.w, ms.h);
+    if (c.caption && C.captions) return drawCaption(ctx, c, ms, local, tx, fill);
     if (!needsChars(tx, chars)) {
       try { ctx.letterSpacing = (tx.letterSpacing * px) / 100 + 'px'; } catch (_) {}
       ctx.textAlign = tx.align;
@@ -152,6 +153,75 @@
       });
     });
   };
+
+  // ---------- animated captions: every word knows when it's spoken ----------
+  const easeOutBack = (k) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); };
+  const lum = (hex) => { const n = parseInt((hex || '#ffffff').slice(1), 16); return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+  function wordLook(anim, w, local, px, hl, isLast, dur) {
+    const s = { a: 1, sc: 1, dy: 0, color: null, glowMul: 1 };
+    const end = isLast ? Math.max(w.e, dur) : w.e;
+    const k = local - w.s, active = local >= w.s && local < end, future = local < w.s, past = local >= end;
+    const bump = active ? C.clamp(k / 0.09, 0, 1) * C.clamp((end - local) / 0.09, 0, 1) : 0;
+    switch (anim) {
+      case 'pop': if (future) { s.a = 0; break; } s.sc = easeOutBack(C.clamp(k / 0.16, 0, 1)) * (1 + 0.1 * bump); s.a = C.clamp(k / 0.06, 0, 1); if (active) s.color = hl; break;
+      case 'karaoke': if (!future) s.color = hl; else s.a = 0.6; break;
+      case 'box': if (active) s.color = lum(hl) > 0.6 ? '#111111' : '#ffffff'; break;
+      case 'bounce': if (active) { s.color = hl; s.dy = -Math.sin(Math.PI * C.clamp(k / 0.28, 0, 1)) * px * 0.2; } break;
+      case 'typewriter': if (future) s.a = 0; else s.a = C.clamp(k / 0.05, 0, 1); break;
+      case 'glow': if (active) { s.color = '#ffffff'; s.glowMul = 2.2; } else s.a = 0.55; break;
+      case 'underline': if (active) s.color = hl; break;
+      case 'rise': if (future) { s.a = 0; break; } { const e = C.clamp(k / 0.22, 0, 1); s.dy = (1 - (1 - Math.pow(1 - e, 3))) * px * 0.45; s.a = C.clamp(k / 0.15, 0, 1); } if (active) s.color = hl; break;
+      case 'zoom': if (active) { s.color = hl; s.sc = 1 + 0.22 * bump; } else if (future) s.a = 0.85; break;
+      default: break; // classic
+    }
+    return s;
+  }
+  function drawCaption(ctx, c, ms, local, tx, fill) {
+    const cap = c.caption, anim = cap.anim || 'pop', hl = cap.hl || '#ffe14d';
+    const { px, lines, pad } = ms; const lh = px * tx.lineHeight;
+    try { ctx.letterSpacing = (tx.letterSpacing * px) / 100 + 'px'; } catch (_) {}
+    ctx.textAlign = 'center';
+    const words = C.captions.wordsFor(c);
+    const sp = ctx.measureText(' ').width;
+    // layout every word first (boxes and underlines slide between them)
+    const lay = []; let wi = 0;
+    lines.forEach((line, li) => {
+      const toks = line.split(/\s+/).filter(Boolean); const ws = toks.map((t) => ctx.measureText(t).width);
+      const lw = ws.reduce((a, b) => a + b, 0) + sp * Math.max(0, toks.length - 1);
+      let x = tx.align === 'left' ? -ms.w / 2 + pad : tx.align === 'right' ? ms.w / 2 - pad - lw : -lw / 2;
+      const y = -ms.h / 2 + pad + lh * (li + 0.5);
+      toks.forEach((t, ti) => { lay.push({ t, cx: x + ws[ti] / 2, y, w: ws[ti], word: words[wi] || { s: 0, e: c.duration } }); wi++; x += ws[ti] + sp; });
+    });
+    // whole caption: a quick, soft entrance
+    ctx.save();
+    const ent = C.clamp(local / 0.12, 0, 1); const baseA = ctx.globalAlpha;
+    if (anim !== 'pop' && anim !== 'typewriter' && anim !== 'rise') { ctx.globalAlpha = baseA * ent; ctx.scale(0.94 + 0.06 * ent, 0.94 + 0.06 * ent); }
+    // sliding highlight box / underline
+    if ((anim === 'box' || anim === 'underline') && lay.length) {
+      let i = lay.findIndex((L, j) => local >= L.word.s && (j === lay.length - 1 || local < lay[j + 1].word.s)); if (i < 0) i = local < lay[0].word.s ? -1 : lay.length - 1;
+      if (i >= 0) {
+        const cur = lay[i], prev = lay[Math.max(0, i - 1)], k = i > 0 ? 1 - Math.pow(1 - C.clamp((local - cur.word.s) / 0.12, 0, 1), 3) : 1;
+        const lerp = (a, b) => a + (b - a) * k;
+        const cx = lerp(prev.cx, cur.cx), w = lerp(prev.w, cur.w), y = lerp(prev.y, cur.y);
+        ctx.save(); ctx.fillStyle = hl; ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = px * 0.12;
+        ctx.beginPath();
+        if (anim === 'box') ctx.roundRect(cx - w / 2 - px * 0.16, y - px * 0.6, w + px * 0.32, px * 1.16, px * 0.2);
+        else ctx.roundRect(cx - w / 2, y + px * 0.5, w, Math.max(3, px * 0.12), px * 0.06);
+        ctx.fill(); ctx.restore();
+      }
+    }
+    lay.forEach((L, i) => {
+      const st = wordLook(anim, L.word, local, px, hl, i === lay.length - 1, c.duration);
+      if (st.a <= 0.003) return;
+      ctx.save(); ctx.globalAlpha = ctx.globalAlpha * st.a;
+      ctx.translate(L.cx, L.y + st.dy); if (st.sc !== 1) ctx.scale(st.sc, st.sc);
+      const t2 = anim === 'box' && st.color ? Object.assign({}, tx, { strokeWidth: 0, stroke2Width: 0, shadow: 0 }) : anim === 'glow' && st.glowMul > 1 ? Object.assign({}, tx, { glow: Math.max(40, tx.glow || 0), glowColor: hl }) : tx;
+      paint(ctx, t2, L.t, 0, 0, px, fill, { color: st.color, glowMul: st.glowMul });
+      ctx.restore();
+    });
+    ctx.restore();
+  }
+  T.drawCaption = drawCaption;
 
   // Text style presets (for the Text library)
   T.STYLES = [

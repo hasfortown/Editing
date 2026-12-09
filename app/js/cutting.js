@@ -124,9 +124,10 @@
       <button class="sb-btn" data-a="qs" ${inside ? '' : 'disabled'} data-tip="Cut away everything before the playhead (Q)">${C.icon('prevFrame')}<span>Trim start</span></button>
       <button class="sb-btn" data-a="qe" ${inside ? '' : 'disabled'} data-tip="Cut away everything after the playhead (W)">${C.icon('nextFrame')}<span>Trim end</span></button>
       <button class="sb-btn" data-a="combine" ${vis.length >= 2 ? '' : 'disabled'} data-tip="${vis.length >= 2 ? 'Join the selected clips into one (Ctrl+J)' : 'Select 2+ video clips to combine'}">${C.icon('merge')}<span>Combine</span></button>
+      ${sel.some((c) => c.group) ? `<button class="sb-btn" data-a="unlink" data-tip="Separate linked clips so they move on their own (Ctrl+Shift+L)">${C.icon('detach')}<span>Unlink</span></button>` : sel.length >= 2 ? `<button class="sb-btn" data-a="link" data-tip="Link these clips so they move together (Ctrl+L)">${C.icon('link')}<span>Link</span></button>` : ''}
       <button class="sb-btn" data-a="gaps" data-tip="Close the empty spaces on these tracks">${C.icon('magnet')}<span>Remove gaps</span></button>
       <button class="sb-btn danger" data-a="del" data-tip="Delete (Del) · Shift+Del also closes the gap">${C.icon('trash')}<span>Delete</span></button>`;
-    const act = { split: () => O.splitAtPlayhead(), qs: () => O.trimTo('start'), qe: () => O.trimTo('end'), combine: () => O.combine(), gaps: O.removeGaps, del: () => O.deleteSelected(C.UI.ripple) };
+    const act = { unlink: () => O.unlink(), link: () => O.link(), split: () => O.splitAtPlayhead(), qs: () => O.trimTo('start'), qe: () => O.trimTo('end'), combine: () => O.combine(), gaps: O.removeGaps, del: () => O.deleteSelected(C.UI.ripple) };
     bar.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => act[b.dataset.a]()));
     bar.classList.add('show');
   }

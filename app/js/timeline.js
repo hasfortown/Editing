@@ -135,7 +135,7 @@
     const fresh = knownClips.size > 0 && !knownClips.has(c.id) && freshBudget-- > 0;
     const el = C.h(`<div class="clip kind-${c.kind} ${sel ? 'selected' : ''} ${c.muted ? 'muted-clip' : ''} ${fresh ? 'just-added' : ''}" data-clip="${c.id}" style="left:${c.start * pps}px;width:${w}px">
       ${c.label ? `<div class="label-bar" style="background:${c.label}"></div>` : ''}
-      <div class="clip-label">${C.icon(icon)}<span>${C.esc(label)}</span>${status}${c.freeze ? '<span class="tag">FREEZE</span>' : ''}${c.group ? `<span class="tag" title="Grouped">${C.icon('link')}</span>` : ''}${c.effects && c.effects.length && c.kind !== 'effect' ? `<span class="tag" title="${c.effects.length} effect(s)">fx</span>` : ''}${c.blend && c.blend !== 'source-over' ? '<span class="tag">BLEND</span>' : ''}</div>
+      <div class="clip-label">${C.icon(icon)}<span>${C.esc(label)}</span>${status}${c.freeze ? '<span class="tag">FREEZE</span>' : ''}${c.group ? `<span class="tag link-tag" data-tip="Linked — click to unlink (Alt+click a clip to pick just that one)">${C.icon('link')}</span>` : ''}${c.effects && c.effects.length && c.kind !== 'effect' ? `<span class="tag" title="${c.effects.length} effect(s)">fx</span>` : ''}${c.blend && c.blend !== 'source-over' ? '<span class="tag">BLEND</span>' : ''}</div>
       ${c.speed !== 1 ? `<span class="speed-tag">${+c.speed.toFixed(2)}×</span>` : ''}
       <div class="trim l"></div><div class="trim r"></div></div>`);
     el.querySelectorAll('.clip-label svg').forEach((sv) => { sv.style.cssText = 'width:12px;height:12px;flex:none'; });
@@ -385,6 +385,7 @@
       C.act('Blade cut', () => O.regroup([c, ...linked].map((x) => O.split(x, t))));
       return;
     }
+    if (e.target.closest('.link-tag')) { C.ops.unlink([c]); return; }
     if (e.target.classList.contains('tr-badge')) { C.select([c.id]); C.emit('inspectTab', 'transition'); return; }
     if (e.target.classList.contains('kf-d')) return kfDrag(e, c, clipE, +e.target.dataset.kt);
     if (e.target.classList.contains('fade-h')) return fadeDrag(e, c, clipE, e.target.dataset.fade);
@@ -392,6 +393,7 @@
     let deferSelect = false;
     if (e.shiftKey && C.UI.anchor && C.getClip(C.UI.anchor) && C.UI.anchor !== c.id) { const a = C.UI.anchor; C.select(rangeIds(C.getClip(a), c), 'add'); C.UI.anchor = a; }
     else if (e.ctrlKey || e.metaKey) C.select([c.id], 'toggle');
+    else if (e.altKey && c.group) C.select([c.id], 'set', false); // just this clip, not its linked partners
     else if (!C.selection.has(c.id)) C.select([c.id]);
     else deferSelect = true;
     if (!C.selection.has(c.id)) return;
@@ -671,6 +673,7 @@
         '-',
         { label: 'Detach audio', icon: 'detach', disabled: !(c.kind === 'video' && C.hasAudio(c)), action: () => C.ops.detachAudio(c) },
         { label: 'Freeze frame here', icon: 'freeze', disabled: !(c.kind === 'video' && inside), action: () => C.ops.freeze(c) },
+        { label: 'Auto captions…', icon: 'text', disabled: !(c.kind === 'audio' || (c.kind === 'video' && C.hasAudio(c))), action: () => { if (!C.selection.has(c.id)) C.select([c.id]); C.captions.open(); } },
         { label: 'Copy style', icon: 'copy', key: 'Ctrl+Alt+C', action: () => C.qol.copyStyle(c) },
         { label: 'Paste style…', icon: 'copy', key: 'Ctrl+Alt+V', disabled: !C.qol.style || C.qol.style.id === c.id, action: () => { if (!C.selection.has(c.id)) C.select([c.id]); C.qol.pasteDialog(); } },
         { label: 'Crop…', icon: 'crop', disabled: c.kind === 'audio' || c.kind === 'effect' || c.kind === 'color', action: () => { C.select([c.id]); C.crop.start(c); } },
@@ -915,6 +918,18 @@
   O.group = () => {
     const sel = C.selectedClips(); if (sel.length < 2) { C.toast('Select two or more clips to group', 'info'); return; }
     const g = C.uid('g_'); C.act('Group', () => sel.forEach((c) => { c.group = g; })); C.toast(`Grouped ${sel.length} clips — they now select and move together`, 'ok', 2200);
+  };
+  // link / unlink: linked clips (a video and its sound, or clips you linked) select, move and cut together
+  O.unlink = (list = C.selectedClips()) => {
+    const gs = new Set(list.map((c) => c.group).filter(Boolean)); if (!gs.size) { C.toast('Those clips aren’t linked', 'info', 1500); return; }
+    const n = C.allClips().filter((x) => x.group && gs.has(x.group)).length;
+    C.act('Unlink', () => { for (const x of C.allClips()) if (x.group && gs.has(x.group)) x.group = null; });
+    C.toast(`Unlinked ${n} clips — they now move on their own (Ctrl+L links them again)`, 'ok', 2400); C.tl.render();
+  };
+  O.link = (list = C.selectedClips()) => {
+    if (list.length < 2) { C.toast('Select 2 or more clips to link', 'info', 1500); return; }
+    const g = C.uid('g_'); C.act('Link', () => list.forEach((c) => { C.getClip(c.id).group = g; }));
+    C.toast(`Linked ${list.length} clips — they select, move and cut together`, 'ok', 2000); C.tl.render();
   };
   O.ungroup = () => { const sel = C.selectedClips(); if (sel.some((c) => c.group)) C.act('Ungroup', () => sel.forEach((c) => { c.group = null; })); };
   O.selectAfter = (t, trackId) => C.select(C.allClips().filter((c) => C.clipEnd(c) > t + 1e-4 && (!trackId || c.trackId === trackId)).map((c) => c.id), 'set', false);

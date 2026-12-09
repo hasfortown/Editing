@@ -92,7 +92,10 @@
       { label: 'Reset position & size', icon: 'refresh', disabled: !vis, action: () => Q.frame('reset') },
       '-',
       { label: 'Crop…', icon: 'crop', disabled: !vis || c.kind === 'color', action: () => C.crop.start(c) },
-      { label: 'Add mask…', icon: 'mask', disabled: !vis, action: () => tab('mask') },
+      { label: 'Draw a rectangle mask', icon: 'mask', disabled: !vis, action: () => { C.select([c.id], 'set', false); tab('mask'); setTimeout(() => C.easy.armMask(C.getClip(c.id), 'rect'), 60); } },
+      { label: 'Draw a circle mask', icon: 'mask', disabled: !vis, action: () => { C.select([c.id], 'set', false); tab('mask'); setTimeout(() => C.easy.armMask(C.getClip(c.id), 'ellipse'), 60); } },
+      { label: 'Draw a freeform mask (pen)', icon: 'mask', disabled: !vis, action: () => { C.select([c.id], 'set', false); tab('mask'); setTimeout(() => C.penMask.start(C.getClip(c.id)), 60); } },
+      { label: 'Auto captions…', icon: 'text', disabled: !(c.kind === 'audio' || (c.kind === 'video' && C.hasAudio(c))), action: () => C.captions.open() },
       { label: 'Puppet pins…', icon: 'marker', disabled: !vis, action: () => tab('puppet') },
       { label: 'Flip horizontal', icon: 'flipH', disabled: !vis, action: () => C.act('Flip', () => sel.forEach((x) => { x.t.flipH = !x.t.flipH; })) },
       { label: 'Flip vertical', icon: 'flipV', disabled: !vis, action: () => C.act('Flip', () => sel.forEach((x) => { x.t.flipV = !x.t.flipV; })) },
@@ -184,6 +187,7 @@
     const ctrl = e.ctrlKey || e.metaKey; const k = e.key.toLowerCase();
     if (ctrl && e.altKey && k === 'c') { e.preventDefault(); e.stopImmediatePropagation(); Q.copyStyle(); return; }
     if (ctrl && e.altKey && k === 'v') { e.preventDefault(); e.stopImmediatePropagation(); e.shiftKey && Q.style ? Q.pasteStyle(Q.GROUPS.map((g) => g[0]).filter((g) => g !== 'transform')) : Q.pasteDialog(); return; }
+    if (ctrl && k === 'l') { e.preventDefault(); e.stopImmediatePropagation(); e.shiftKey ? C.ops.unlink() : C.ops.link(); return; }
     if (!ctrl && !e.altKey && k === 'h') { e.preventDefault(); Q.history(); return; }
     if (!ctrl && !e.altKey && k === 'f' && C.selection.size) { e.preventDefault(); Q.frame(e.shiftKey ? 'fill' : 'fit'); return; }
     if (!overPlayer || ctrl || e.altKey || !e.key.startsWith('Arrow')) return;

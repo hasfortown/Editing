@@ -1256,3 +1256,38 @@ body.scrubbing, body.scrubbing * { cursor: ew-resize !important; user-select: no
 .mask-tools button:hover { background: rgba(255,255,255,.1); }
 .mask-tools button.on { background: rgba(255,61,181,.25); color: #ff8fd0; }
 .mask-tools span { font-size: 11.5px; }
+
+/* ---------- v1.16: auto captions ---------- */
+.cap-card { width: 100%; display: flex; gap: 12px; align-items: center; text-align: left; padding: 12px 14px; margin-bottom: 14px; border-radius: 12px; border: 1px solid rgba(124,92,255,.45); background: linear-gradient(120deg, rgba(124,92,255,.22), rgba(25,211,197,.14)); color: var(--text); cursor: pointer; transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease; }
+.cap-card:hover { transform: translateY(-1px); border-color: var(--accent); box-shadow: 0 6px 20px rgba(124,92,255,.25); }
+.cap-card-ico { font-size: 24px; } .cap-card b { display: block; font-size: 14px; } .cap-card small { color: var(--text-2); font-size: 11.5px; }
+.cap-body { min-width: 760px; }
+.cap-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 18px; }
+.cap-styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.cap-style { border: 2px solid transparent; border-radius: 10px; padding: 0; background: var(--bg-2); cursor: pointer; overflow: hidden; display: grid; color: var(--text-2); transition: border-color .15s ease, transform .12s ease; }
+.cap-style canvas { width: 100%; aspect-ratio: 26 / 14; display: block; }
+.cap-style span { font: 600 11.5px var(--font); padding: 5px 4px 6px; }
+.cap-style:hover { transform: translateY(-1px); color: var(--text); }
+.cap-style.on { border-color: var(--accent); color: var(--text); box-shadow: 0 0 0 3px rgba(25,211,197,.2); }
+.cap-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.cap-row > label { width: 92px; flex: none; color: var(--text-2); font-size: 12.5px; }
+.cap-row .seg { flex: 1; } .cap-row input[type=range] { flex: 1; }
+.cap-sw { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+.cap-sw button { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255,255,255,.15); cursor: pointer; padding: 0; }
+.cap-sw button.on, .cap-sw button:hover { border-color: #fff; transform: scale(1.1); }
+.cap-sw input[type=color] { width: 26px; height: 24px; border: 0; background: none; padding: 0; cursor: pointer; }
+.cap-src { display: grid; gap: 6px; max-height: 120px; overflow-y: auto; padding: 8px; border-radius: 9px; background: var(--bg-2); border: 1px solid var(--line-2); }
+.cap-src .ph-chk { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cap-run { margin-top: 14px; padding: 12px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--line-2); }
+.cap-msg { font-size: 13px; margin-bottom: 8px; }
+.cap-trans { display: grid; gap: 4px; max-height: 320px; overflow-y: auto; }
+.cap-line { display: flex; gap: 6px; align-items: center; padding: 2px; border-radius: 7px; }
+.cap-line.on { background: rgba(25,211,197,.1); }
+.cap-line .text-input { flex: 1; min-width: 0; padding: 5px 8px; font-size: 12.5px; }
+.cap-t { border: 0; background: transparent; color: var(--accent); font: 11px var(--mono, monospace); cursor: pointer; width: 42px; flex: none; }
+.cap-line .icon-btn svg { width: 13px; height: 13px; }
+.clip .clip-label .tag.link-tag { cursor: pointer; pointer-events: auto; transition: background-color .15s ease; }
+.clip .clip-label .tag.link-tag:hover { background: rgba(255,84,112,.8); }
+.mask-other { position: absolute; border: 1.5px dashed rgba(255,61,181,.55); border-radius: 2px; transform-origin: center; cursor: pointer; z-index: 3; }
+.mask-other.ellipse { border-radius: 50%; }
+.mask-other:hover { border-color: #ff3db5; background: rgba(255,61,181,.08); }

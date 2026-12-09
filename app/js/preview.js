@@ -68,6 +68,19 @@
     const ev = f && c && f.clip === c.id ? evalAt(c) : null;
     const m = ev && (ev.masks || []).find((x) => x.id === f.mask);
     let mt = overlay.querySelector('.mask-tools');
+    overlay.querySelectorAll('.mask-other').forEach((x) => x.remove());
+    if (ev && !C.UI.playing && C.inspector.isTab('mask')) {
+      const { W: W2, H: H2, dw: dw2 } = dims(); const k2 = dw2 / W2; const b2 = C.clipBox(scratch, ev, W2, H2); const a2 = (b2.rot * Math.PI) / 180;
+      for (const o of ev.masks || []) {
+        if (o.id === f.mask || o.type === 'path' || o.type === 'linear' || o.on === false) continue;
+        const lx = (o.x || 0) * b2.w, ly = (o.y || 0) * b2.h, ox = b2.cx + lx * Math.cos(a2) - ly * Math.sin(a2), oy = b2.cy + lx * Math.sin(a2) + ly * Math.cos(a2);
+        const w2 = (o.type === 'mirror' ? Math.max(b2.w, b2.h) * 1.2 : (o.w ?? 0.5) * b2.w), h2 = (o.h ?? 0.5) * b2.h;
+        const d = C.h(`<div class="mask-other ${o.type === 'ellipse' ? 'ellipse' : ''}" data-tip="Click to edit this mask"></div>`);
+        Object.assign(d.style, { left: (ox - w2 / 2) * k2 + 'px', top: (oy - h2 / 2) * k2 + 'px', width: w2 * k2 + 'px', height: h2 * k2 + 'px', transform: `rotate(${b2.rot + (o.rot || 0)}deg)` });
+        d.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); C.UI.focusMask = { clip: c.id, mask: o.id }; C.inspector.render(true); update(); });
+        overlay.appendChild(d);
+      }
+    }
     if (!m || C.UI.playing || !C.inspector.isTab('mask') || m.type === 'path') { if (mb) mb.remove(); if (mt) mt.remove(); return; }
     const { W, H, dw } = dims(); const k = dw / W;
     const b = C.clipBox(scratch, ev, W, H); const a = (b.rot * Math.PI) / 180;

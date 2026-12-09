@@ -467,6 +467,13 @@ const collabMod = require('./collab');
 let collab = null;
 const sendToWin = (ch, ...a) => { if (win && !win.isDestroyed()) win.webContents.send(ch, ...a); };
 app.whenReady().then(() => { collab = collabMod.create({ send: sendToWin, userDir: userDir(), version: app.getVersion() }); });
+// ---------- automatic captions (FFmpeg's whisper speech-to-text) ----------
+const captions = require('./captions').create({ app, send: sendToWin, ffmpeg: () => FFMPEG, userDir });
+ipcMain.handle('captions:status', async () => captions.status());
+ipcMain.handle('captions:install', async (_e, o) => captions.install(o));
+ipcMain.handle('captions:transcribe', async (_e, o) => captions.transcribe(o));
+ipcMain.handle('captions:cancel', async (_e, id) => captions.cancel(id));
+ipcMain.handle('captions:remove', async (_e, m) => captions.remove(m));
 ipcMain.handle('collab:host', async (_e, o) => { try { return await collab.host(o); } catch (e) { return { ok: false, error: e.message }; } });
 ipcMain.handle('collab:join', async (_e, o) => collab.join(o));
 ipcMain.handle('collab:leave', async () => collab.leave());

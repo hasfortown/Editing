@@ -21,19 +21,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Download FFmpeg for Windows
+      - name: Download FFmpeg for Windows (with speech-to-text)
         shell: pwsh
-        run: |
-          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip" -OutFile ffmpeg.zip
-          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-tmp
-          New-Item -ItemType Directory -Force -Path vendor/ffmpeg/win32 | Out-Null
-          Copy-Item ffmpeg-tmp/*/bin/ffmpeg.exe vendor/ffmpeg/win32/
-
-      - name: Probe FFmpeg builds with speech-to-text (whisper)
-        continue-on-error: true
-        timeout-minutes: 15
-        shell: pwsh
-        run: ./tests/whisper-probe.ps1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./build/get-ffmpeg.ps1
 
       - name: Probe the internet meeting points (MQTT brokers)
         continue-on-error: true

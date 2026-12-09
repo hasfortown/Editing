@@ -170,6 +170,8 @@
 
   function renderText() {
     panel.appendChild(C.h('<h3>Text</h3>'));
+    const cap = C.h(`<button class="cap-card"><span class="cap-card-ico">✨</span><span><b>Auto captions</b><small>Turn speech into animated captions — runs on your computer</small></span></button>`);
+    cap.onclick = () => C.captions.open(); panel.appendChild(cap);
     const add = C.h(`<button class="btn primary block" style="margin-bottom:14px">${C.icon('plus')}<span>Add text</span></button>`);
     add.onclick = () => C.act('Add text', () => { const c = C.ops.addText(null); C.select([c.id]); C.emit('focusText'); });
     panel.appendChild(add);

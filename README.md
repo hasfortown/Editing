@@ -9,6 +9,37 @@ A fast, clean multi-track video editor for Windows. It has a modern dark interfa
 3. Follow the setup wizard. It installs only for your user, so no admin rights are needed, and it adds Start Menu and desktop shortcuts.
 4. To uninstall, go to **Settings → Apps → Cutroom → Uninstall**.
 
+## What's new in 1.16
+
+- **✨ Auto captions, built on FFmpeg's speech-to-text:**
+  - Click **Auto captions** at the top of the **Text** panel. You can also right-click a clip, right-click the Player, or use the command palette (**Ctrl+K**).
+  - Cutroom listens to your clips and turns the speech into captions that light up **word by word as they're spoken**.
+  - Everything runs **on your computer** with FFmpeg's built-in whisper filter. Nothing is uploaded.
+  - The first time, Cutroom downloads a speech model once:
+    - **Fast:** 75 MB
+    - **Balanced:** 142 MB (recommended)
+    - **Accurate:** 466 MB
+  - Pick a language (or let it detect one) and which clips to listen to.
+  - **10 animated styles** with live previews: **Bold pop, Karaoke, Highlight box** (a box glides from word to word), **Bounce, Neon glow, Underline** (slides along), **Typewriter, Rise up, Punch zoom** and **Classic subtitles**.
+  - Choose the highlight colour, how many words show at once (1–8), and the position (top, middle or bottom).
+  - Filler words (um, uh) and tags like [Music] are removed automatically.
+  - The new **Captions tab** lets you:
+    - change the style, colour, size, position or ALL CAPS for every caption at once
+    - re-split them with more or fewer words
+    - fix any word in the transcript; timing adjusts automatically
+    - nudge everything earlier or later
+    - **export a .srt** subtitle file for YouTube and other sites
+- **🔗 Linking and unlinking clips is easier:**
+  - Click the 🔗 badge on a linked clip to unlink it.
+  - **Alt+click** picks just one clip of a linked pair.
+  - **Ctrl+L** links the selected clips and **Ctrl+Shift+L** unlinks them.
+  - **Link / Unlink** buttons appear in the selection bar.
+- **⬭ Easier masking:**
+  - Right-click a clip in the Player → **Draw a rectangle / circle / freeform mask**, then drag.
+  - Opening the Mask tab on a clip without masks goes straight into drawing mode.
+  - All of a clip's masks show as outlines on the Player; click one to edit it.
+- The Windows installer now bundles the **gyan.dev full FFmpeg build**, which includes speech-to-text. Every release is tested on Windows by speaking a sentence and turning it into captions.
+
 ## What's new in 1.15
 
 - **🌍 Joining with the internet code works again.** The free connection service Cutroom used had started rejecting messages, so internet joining failed for everyone.
@@ -416,9 +447,9 @@ npm install
 npm start
 ```
 
-`npm start` runs the editor in development mode. It uses `ffmpeg` from your PATH.
+`npm start` runs the editor in development mode. It uses `ffmpeg` from your PATH (auto captions need FFmpeg 8+ built with whisper; set `CUTROOM_FAKE_TRANSCRIBE` to a JSON transcript to try the captions UI without it).
 
-To build the Windows installer, put `ffmpeg.exe` from a Windows build (for example from https://github.com/BtbN/FFmpeg-Builds/releases) in `vendor/ffmpeg/win32/`, then run:
+To build the Windows installer, put `ffmpeg.exe` from a Windows build (the gyan.dev "full" build, which includes the whisper speech-to-text filter — `build/get-ffmpeg.ps1` fetches it) in `vendor/ffmpeg/win32/`, then run:
 
 ```bash
 npm run dist:win

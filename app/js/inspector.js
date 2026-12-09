@@ -172,12 +172,13 @@
       effect: [['effects', 'Effects'], ['color', 'Color grade'], ['motion', 'Keyframes'], ['video', 'Layer']],
     }[c.kind];
     if (c.kind !== 'audio' && c.kind !== 'effect') tabs.splice(1, 0, ['effects', 'Effects']);
+    if (c.caption && C.captions) tabs.unshift(['captions', 'Captions']);
     if (C.puppet && c.kind !== 'audio' && c.kind !== 'effect') tabs.splice(tabs.findIndex((t) => t[0] === 'anim'), 0, ['puppet', 'Puppet']);
     if (c.kind === 'video' && !C.hasAudio(c)) tabs.splice(tabs.findIndex((t) => t[0] === 'audio'), 1);
     if (!tab || !tabs.some((t) => t[0] === tab)) tab = tabs[0][0];
     curClip = c;
     const dot = { video: 'var(--clip-video)', image: 'var(--clip-image)', audio: 'var(--clip-audio)', text: 'var(--clip-text)', color: 'var(--clip-color)', effect: 'var(--clip-effect)', shape: 'var(--clip-shape)' }[c.kind];
-    const head = C.h(`<div class="insp-head"><div class="insp-title"><span class="dot" style="background:${dot}"></span><b>${C.esc(c.kind === 'text' ? (c.sticker ? 'Sticker' : 'Text') : c.name)}</b><small>${C.fmtDur(c.duration)}</small></div>
+    const head = C.h(`<div class="insp-head"><div class="insp-title"><span class="dot" style="background:${dot}"></span><b>${C.esc(c.kind === 'text' ? (c.caption ? 'Caption' : c.sticker ? 'Sticker' : 'Text') : c.name)}</b><small>${C.fmtDur(c.duration)}</small></div>
       <div class="kf-bar"><span class="muted">${C.icon('diamond')}<span class="kf-count"></span></span><button class="icon-btn" data-k="prev" data-tip="Previous keyframe">${C.icon('prevFrame')}</button><button class="icon-btn" data-k="next" data-tip="Next keyframe">${C.icon('nextFrame')}</button><button class="reset-btn" data-k="clear">Clear all</button></div>
       <div class="tabs"></div></div>`);
     const kc = head.querySelector('.kf-count');
@@ -190,7 +191,7 @@
     tabs.forEach(([id, l]) => { const b = C.h(`<button class="tab ${id === tab ? 'active' : ''}">${l}</button>`); b.onclick = () => { tab = id; I.render(true); }; tb.appendChild(b); });
     root.appendChild(head);
     const body = C.h('<div class="insp-body"></div>'); root.appendChild(body);
-    ({ video: tabTransform, adjust: tabAdjust, color: tabColor, motion: tabMotion, anim: tabAnim, audio: tabAudio, speed: tabSpeed, transition: tabTransition, text: tabText, effects: tabEffects, mask: tabMask, style: tabStyle, shape: tabShape, track: (b, cl) => C.tracker.tab(b, cl, { section, slider, seg, sw }), puppet: (b, cl) => C.puppet.tab(b, cl, { section, slider, seg, sw }) })[tab](body, c);
+    ({ video: tabTransform, adjust: tabAdjust, color: tabColor, motion: tabMotion, anim: tabAnim, audio: tabAudio, speed: tabSpeed, transition: tabTransition, text: tabText, effects: tabEffects, mask: tabMask, style: tabStyle, shape: tabShape, track: (b, cl) => C.tracker.tab(b, cl, { section, slider, seg, sw }), puppet: (b, cl) => C.puppet.tab(b, cl, { section, slider, seg, sw }), captions: (b, cl) => C.captions.tab(b, cl, { section, slider, seg, sw }) })[tab](body, c);
     if (sameSel) root.scrollTop = prevScroll;
     C.emit('inspectorRendered');
   };
@@ -307,6 +308,7 @@
     C.engine.seek(c.start + (when === 'in' ? Math.min(c.duration * 0.99, d * 0.5) : t0 + d * 0.5));
   }
   function tabMask(body, c) {
+    if (!(c.masks || []).length && C.easy && !C.easy.maskArmed() && I._autoMaskFor !== c.id && !C.UI.playing) { I._autoMaskFor = c.id; setTimeout(() => { if (I.isTab('mask') && C.primary() && C.primary().id === c.id && !(C.getClip(c.id).masks || []).length) C.easy.armMask(C.getClip(c.id), 'rect'); }, 50); }
     const add = section(body, 'Add a mask');
     const grid = C.h('<div class="mask-types"></div>');
     C.MASK_TYPES.forEach(([t, l]) => {
