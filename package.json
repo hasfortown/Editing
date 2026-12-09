@@ -1,7 +1,7 @@
 {
   "name": "cutroom",
   "productName": "Cutroom",
-  "version": "1.17.0",
+  "version": "1.18.0",
   "description": "Cutroom - a fast, clean multi-track video editor",
   "main": "electron/main.js",
   "author": "Cutroom",
@@ -112,6 +112,14 @@
       ],
       "category": "AudioVideo",
       "icon": "build/icon.png"
-    }
+    },
+    "protocols": [
+      {
+        "name": "Cutroom invite link",
+        "schemes": [
+          "cutroom"
+        ]
+      }
+    ]
   }
 }

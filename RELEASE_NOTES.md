@@ -1,7 +1,38 @@
 ## Download
-Click **Cutroom-Setup-1.17.0.exe** under *Assets* below, then run it. It updates your existing install.
+Click **Cutroom-Setup-1.18.0.exe** under *Assets* below, then run it. It updates your existing install.
 If Windows SmartScreen says "Windows protected your PC", click **More info → Run anyway**.
 **Collaborating?** Everyone in a session should update to 1.15 — internet joining changed and needs it on both computers.
+
+## What's new in 1.18
+
+- **🏠 A home screen you can make your own:** click **✎ Customise** at the top of the home screen.
+  - **Greeting:** add your name for a "Good morning, Alex 👋".
+  - **Background:**
+    - **Animated** (the original)
+    - **Calm** (one still frame, nothing moving)
+    - **Colour** (any colour you pick)
+    - **My picture** (your own wallpaper, with a darken slider so text stays readable)
+    - **Plain**
+  - **Sections:** show, hide and **reorder** every part of the home screen (drag ⠿ or use ▲▼). Put your previous files at the top, hide what you never use.
+  - **Compact layout:** a smaller header, so your projects are visible without scrolling.
+  - **List view** for previous files.
+  - **★ Pin** any previous file and it stays at the top.
+- **👥 New "Friends & sessions" section on the home screen:**
+  - **Your studio:** a **join code that stays the same every time you host**. Friends save it once and use it every time. You can turn this off in the session window to get a fresh code each time.
+  - **🎬 Host a session** in one click, and **📨 Copy invite** puts a ready-to-paste message on your clipboard for Discord, WhatsApp or email. The message holds your code, a click-to-join link, your Wi-Fi address and a download link for friends who don't have Cutroom yet.
+  - **Friends' studios:** every studio you join is saved here.
+    - A **live light** shows whether each one is hosting right now, plus the project name and how many people are in it.
+    - Click **Join** to go straight back in.
+    - **Add a friend's code** yourself, rename studios (✎) and remove them (×).
+  - Wi-Fi servers you've saved are listed too, with their ping.
+- **🚪 "Ask me before someone joins":** turn it on when hosting (in Collaborate, the session window or the home screen).
+  - Anyone who joins waits in a lobby, and a card pops up for you: **Let in** or **Not now**.
+  - Friends who reconnect after a drop aren't asked again.
+- **Remove someone from a session:** the host now has a **Remove** button next to each person in the session window. They keep their own copy of the project.
+- **Invite links:** `cutroom://join/CODE` links open Cutroom and join straight away once Cutroom is installed.
+- **Fixes:**
+  - With "ask me first" on, friends joining over the internet now see that they're waiting to be let in.
+  - Removing an internet guest no longer leaves a ghost entry in the host's people list.
 
 ## What's new in 1.17
 

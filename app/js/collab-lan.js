@@ -172,7 +172,8 @@
           <div class="collab-box">
             <div class="section-title"><span>Host</span></div>
             <p class="hint">Open this project as a live session. People on your Wi-Fi see it in their list or type your IP address; anyone else uses the internet join code you'll get.</p>
-            <label class="ph-chk" style="margin:10px 0 12px"><input type="checkbox" id="cOpenLan" ${K.lanOpen() ? 'checked' : ''}> Let people on my Wi-Fi join without a code</label>
+            <label class="ph-chk" style="margin:10px 0 4px"><input type="checkbox" id="cOpenLan" ${K.lanOpen() ? 'checked' : ''}> Let people on my Wi-Fi join without a code</label>
+            <label class="ph-chk" style="margin:0 0 12px"><input type="checkbox" id="cApprove" ${K.approveOn && K.approveOn() ? 'checked' : ''}> Ask me before someone joins</label>
             <button class="btn primary block" id="cHost">${C.icon('share')}<span>Open session</span></button>
           </div>
           <div class="collab-box">
@@ -187,6 +188,7 @@
       </div>`, { onClose: () => { alive = false; N.collabDiscoverStop(); }, cls: 'wide' });
     el.querySelector('#cChange').onclick = async () => { close(); const n = await UI.askName(); if (n) UI.openStart(n); };
     el.querySelector('#cOpenLan').onchange = (e) => K.setLanOpen(e.target.checked);
+    el.querySelector('#cApprove').onchange = (e) => K.setApprove && K.setApprove(e.target.checked);
     el.querySelector('#cHost').onclick = async () => {
       await UI.netPrompt({ hosting: true });
       if (await K.host(name)) { close(); UI.openSession(); }

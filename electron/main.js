@@ -503,6 +503,9 @@ ipcMain.handle('collab:discoverStop', async () => collab.discoverStop());
 ipcMain.handle('collab:info', async () => collab.info());
 ipcMain.handle('collab:ping', async (_e, address, port) => collab.ping(address, port));
 ipcMain.handle('collab:setOpen', async (_e, v) => collab.setOpen(v));
+ipcMain.handle('collab:setApprove', async (_e, v) => collab.setApprove(v));
+ipcMain.handle('collab:approve', async (_e, id, ok) => collab.approve(id, ok));
+ipcMain.handle('collab:kick', async (_e, id) => collab.kick(id));
 ipcMain.handle('collab:debugDrop', async () => collab.debugDrop());
 ipcMain.handle('collab:scan', async () => collab.scan());
 ipcMain.handle('collab:diagnose', async (_e, a, p) => collab.diagnose(a, p));
@@ -570,6 +573,13 @@ let pendingOpen = fileFromArgv(process.argv);
 app.on('second-instance', (_e, argv) => { const f = fileFromArgv(argv); if (f) sendToWin('app:openFile', f); });
 app.on('open-file', (e, f) => { e.preventDefault(); if (win) sendToWin('app:openFile', f); else pendingOpen = f; });
 ipcMain.handle('app:pendingOpen', async () => { const f = pendingOpen; pendingOpen = null; return f; });
+// ---------- invite links: cutroom://join/XXXX-XXXX-XXXX-XXXX opens Cutroom and joins that session ----------
+const linkFromArgv = (argv) => (argv || []).find((a) => /^cutroom:\/\//i.test(String(a))) || null;
+let pendingLink = linkFromArgv(process.argv);
+try { if (app.isPackaged) app.setAsDefaultProtocolClient('cutroom'); } catch (_) {} // the installer also registers it
+app.on('second-instance', (_e, argv) => { const l = linkFromArgv(argv); if (l) { sendToWin('app:joinLink', l); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } } });
+app.on('open-url', (e, url) => { e.preventDefault(); if (win) sendToWin('app:joinLink', url); else pendingLink = url; });
+ipcMain.handle('app:pendingLink', async () => { const l = pendingLink; pendingLink = null; return l; });
 
 // ---------- Sequential frame decoders for fast export ----------
 const decoders = new Map();

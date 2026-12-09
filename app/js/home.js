@@ -142,13 +142,15 @@
     const kindOf = (r) => (r.kind === 'anim' || /\.cutanim$/i.test(r.path) ? 'anim' : r.kind === 'photo' || /\.cutphoto$/i.test(r.path) ? 'photo' : 'video');
     const f = Hm.recentFilter || 'all';
     el.querySelectorAll('#homeRecentTabs [data-f]').forEach((b) => { b.classList.toggle('on', b.dataset.f === f); b.querySelector('i') && b.querySelector('i').remove(); const n = b.dataset.f === 'all' ? recents.length : recents.filter((r) => kindOf(r) === b.dataset.f).length; if (n) b.insertAdjacentHTML('beforeend', `<i>${n}</i>`); b.onclick = () => { Hm.recentFilter = b.dataset.f; renderRecents(); }; });
-    const shownList = recents.filter((r) => f === 'all' || kindOf(r) === f);
+    const pins = Hm.pins ? Hm.pins() : [];
+    const shownList = recents.filter((r) => f === 'all' || kindOf(r) === f).sort((a, b) => (pins.includes(b.path) ? 1 : 0) - (pins.includes(a.path) ? 1 : 0));
     if (!shownList.length) { g.innerHTML = `<div class="hint" style="grid-column:1/-1">${recents.length ? 'No ' + ({ video: 'video projects', photo: 'photos', anim: 'animations' })[f] + ' yet.' : 'Projects you save or open will appear here.'}</div>`; return; }
     for (const r of shownList.slice(0, 24)) {
       const exists = await N.exists(r.path);
       const isPhoto = kindOf(r) === 'photo'; const isAnim = kindOf(r) === 'anim';
-      const card = C.h(`<button class="recent-card ${exists ? '' : 'missing'}" title="${C.esc(r.path)}"><span class="rc-badge">${isAnim ? '✏️ ANIM' : isPhoto ? '🖼️ PHOTO' : '🎬 VIDEO'}</span><div class="rc-thumb">${r.thumb ? `<img src="${r.thumb}" alt="">` : C.icon('film')}</div><b>${C.esc(r.name)}</b><small>${exists ? ago(r.time) + (r.duration ? ' · ' + C.fmtDur(r.duration) : '') : 'File moved or deleted'}</small><span class="rc-x" data-tip="Remove from list">${C.icon('x')}</span></button>`);
+      const card = C.h(`<button class="recent-card ${exists ? '' : 'missing'}" title="${C.esc(r.path)}"><span class="rc-badge">${isAnim ? '✏️ ANIM' : isPhoto ? '🖼️ PHOTO' : '🎬 VIDEO'}</span><div class="rc-thumb">${r.thumb ? `<img src="${r.thumb}" alt="">` : C.icon('film')}</div><b>${C.esc(r.name)}</b><small>${exists ? ago(r.time) + (r.duration ? ' · ' + C.fmtDur(r.duration) : '') : 'File moved or deleted'}</small><span class="rc-pin ${pins.includes(r.path) ? 'on' : ''}" data-tip="${pins.includes(r.path) ? 'Unpin' : 'Pin to the top'}">★</span><span class="rc-x" data-tip="Remove from list">${C.icon('x')}</span></button>`);
       card.onclick = async (e) => {
+        if (e.target.closest('.rc-pin')) { e.stopPropagation(); Hm.togglePin && Hm.togglePin(r.path); renderRecents(); return; }
         if (e.target.closest('.rc-x')) { e.stopPropagation(); recents = recents.filter((x) => x.path !== r.path); await N.recentsSave(recents); renderRecents(); return; }
         if (!exists) { C.toast('That project file was moved or deleted', 'err'); return; }
         Hm.hide();
@@ -159,6 +161,7 @@
   }
   const ago = (t) => { const s = (Date.now() - t) / 1000; if (s < 60) return 'just now'; if (s < 3600) return Math.floor(s / 60) + ' min ago'; if (s < 86400) return Math.floor(s / 3600) + ' h ago'; const d = Math.floor(s / 86400); return d === 1 ? 'yesterday' : d + ' days ago'; };
 
+  Hm.renderRecents = () => renderRecents();
   Hm.show = () => {
     C.engine.pause();
     renderNew();
@@ -189,6 +192,7 @@
 
   // ---------- animated background + card previews ----------
   const mouse = { x: -999, y: -999, t: 0 };
+  Hm.restartBg = () => startBg();
   function startBg() {
     const cv = el.querySelector('.home-bg'); const cx = cv.getContext('2d');
     const blobs = [['#19d3c5', 0.2, 0.3], ['#6d5cff', 0.75, 0.25], ['#ff3d9a', 0.6, 0.8], ['#1aa5ff', 0.15, 0.85]];
@@ -199,9 +203,11 @@
     let lastFrame = 0;
     const loop = (now = performance.now()) => {
       if (!el.classList.contains('show')) { raf = null; return; }
+      const bgMode = Hm.bgMode ? Hm.bgMode() : 'aurora';
+      if (bgMode === 'solid' || bgMode === 'image' || bgMode === 'off') { raf = null; return; }
       // ambient only: sleeps when the window isn't in use or the mouse has been still for a while (saves the graphics card)
       const idle = document.hidden || !document.hasFocus() || now - Math.max(mouse.t, t0) > 15000;
-      if (idle) { raf = null; el.classList.add('home-idle'); Hm._bgWake = () => { if (!raf && el.classList.contains('show')) { el.classList.remove('home-idle'); raf = requestAnimationFrame(loop); } }; return; }
+      if (idle && bgMode !== 'calm') { raf = null; el.classList.add('home-idle'); Hm._bgWake = () => { if (!raf && el.classList.contains('show')) { el.classList.remove('home-idle'); raf = requestAnimationFrame(loop); } }; return; }
       if (now - lastFrame < 33) { raf = requestAnimationFrame(loop); return; }
       lastFrame = now;
       const dpr = Math.min(1, devicePixelRatio || 1);
@@ -234,7 +240,7 @@
       if (near) for (const p of pts) { const d = Math.hypot(p.x * W - mouse.x, p.y * H - mouse.y); if (d < 180) { cx.strokeStyle = `rgba(25,211,197,${(1 - d / 180) * 0.35})`; cx.beginPath(); cx.moveTo(p.x * W, p.y * H); cx.lineTo(mouse.x, mouse.y); cx.stroke(); } }
       for (const p of pts) { cx.fillStyle = 'rgba(220,240,255,.7)'; cx.beginPath(); cx.arc(p.x * W, p.y * H, p.r, 0, 6.283); cx.fill(); }
       for (const a of arts) drawArt(a, t);
-      raf = requestAnimationFrame(loop);
+      raf = bgMode === 'calm' ? null : requestAnimationFrame(loop);
     };
     loop();
   }

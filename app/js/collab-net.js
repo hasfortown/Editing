@@ -165,7 +165,9 @@
   NET.startHost = async () => {
     NET.stopHost(); K.netCode = null; K.netError = null;
     for (let attempt = 0; attempt < 3; attempt++) {
-      room = rnd(6); secret = rnd(10);
+      const keep = K.keepCode ? K.keepCode() : true; let saved = null; try { saved = JSON.parse(localStorage.getItem('cutroom.studio') || 'null'); } catch (_) {}
+      if (keep && saved && saved.room && saved.secret && attempt === 0) { room = saved.room; secret = saved.secret; } else { room = rnd(6); secret = rnd(10); }
+      try { localStorage.setItem('cutroom.studio', JSON.stringify({ room, secret })); } catch (_) {}
       try { hostSig = await signal(hostIdOf(room)); break; } catch (e) { if (e.message !== 'ID-TAKEN' || attempt === 2) throw e; }
     }
     // make sure the service really relays messages on this network (some firewalls/proxies only half-allow it)
@@ -201,6 +203,7 @@
       }
       if (m.type !== 'OFFER' || !m.payload || !m.payload.box) return;
       let offer; try { offer = await open(hostKey, m.payload.box); } catch (_) { hostSig.send('ANSWER', m.src, { bad: true }); return; } // wrong secret → tell them, reveal nothing
+      if (offer.status) { let me = 'Host'; try { me = localStorage.getItem('cutroom.name') || me; } catch (_) {} hostSig.send('ANSWER', m.src, { st: await seal(hostKey, { host: me, session: C.project.name, peers: K.peers().length + 1, approve: !!(K.approveOn && K.approveOn()) }) }); return; }
       if (offer.probe) return;
       const pc = new RTCPeerConnection({ iceServers: ICE });
       const g = { pc, name: offer.name };
@@ -242,11 +245,12 @@
     const ctl = pc.createDataChannel('ctl', { ordered: true }), media = pc.createDataChannel('media', { ordered: true }); media._pc = pc;
     const g = { pc, ctl, media };
     const welcome = new Promise((res, rej) => {
-      const to = setTimeout(() => rej(new Error("the host didn't answer — check the code, and that they still have the session open")), 30000);
+      let to = setTimeout(() => rej(new Error("the host didn't answer — check the code, and that they still have the session open")), 30000);
       g.onFirst = (m) => { if (m.t === 'welcome') { clearTimeout(to); res(m); } };
+      g.waitHost = (m) => { clearTimeout(to); to = setTimeout(() => rej(new Error(`${m.hostName || 'The host'} didn't let you in in time`)), 125000); NET.onWaiting && NET.onWaiting(m.hostName || 'The host'); };
       g.fail = (e) => { clearTimeout(to); rej(e); };
     });
-    ctl.onopen = () => { g.send = framer(ctl, (s) => { let m; try { m = JSON.parse(s); } catch (_) { return; } if (g.onFirst && m.t === 'welcome') { const f = g.onFirst; g.onFirst = null; f(m); return; } K.dispatch(m); }); };
+    ctl.onopen = () => { g.send = framer(ctl, (s) => { let m; try { m = JSON.parse(s); } catch (_) { return; } if (g.onFirst && m.t === 'waiting') { g.waitHost(m); return; } if (g.onFirst && m.t === 'denied') { g.fail(new Error(`${m.hostName || 'The host'} didn't let you in this time`)); return; } if (g.onFirst && m.t === 'welcome') { const f = g.onFirst; g.onFirst = null; f(m); return; } K.dispatch(m); }); };
     ctl.onclose = () => { if (gs === g) { gs = null; NET.role = null; if (K.mode === 'guest') K.dispatch({ t: 'end' }); } };
     pc.onconnectionstatechange = () => { dbg('guest pc', pc.connectionState); if (pc.connectionState === 'failed') { g.fail && g.fail(new Error("couldn't connect directly — one of the networks is blocking it")); if (gs === g) ctl.onclose(); } };
     receiver(media, (f) => { const w = NET._waiters.get(f.id); if (w) { NET._waiters.delete(f.id); w.res(f.path); } });
@@ -262,7 +266,7 @@
       receiver(tmedia, (f) => { const w = NET._waiters.get(f.id); if (w) { NET._waiters.delete(f.id); w.res(f.path); } });
       tmedia.addEventListener('message', (e) => { if (typeof e.data === 'string') { const m = JSON.parse(e.data); if (m.t === 'missing') { const w = NET._waiters.get(m.id); if (w) { NET._waiters.delete(m.id); w.res(null); } } } });
       tctl.onclose = () => { if (gs === g) { gs = null; NET.role = null; if (K.mode === 'guest') K.dispatch({ t: 'end' }); } };
-      g.send = framer(tctl, (s2) => { let m; try { m = JSON.parse(s2); } catch (_) { return; } if (g.onFirst && m.t === 'welcome') { const f = g.onFirst; g.onFirst = null; f(m); return; } K.dispatch(m); });
+      g.send = framer(tctl, (s2) => { let m; try { m = JSON.parse(s2); } catch (_) { return; } if (g.onFirst && m.t === 'waiting') { g.waitHost(m); return; } if (g.onFirst && m.t === 'denied') { g.fail(new Error(`${m.hostName || 'The host'} didn't let you in this time`)); return; } if (g.onFirst && m.t === 'welcome') { const f = g.onFirst; g.onFirst = null; f(m); return; } K.dispatch(m); });
       sig.send('CANDIDATE', hostIdOf(rm), { tun: 'hello', box: await seal(key, { name }) });
     };
     ctl.addEventListener('open', () => { g.direct = true; });
@@ -276,12 +280,23 @@
       const w = await welcome; clearTimeout(t2);
       if (!g.tunneled) sig.close();
       gs = g; NET.role = 'guest'; NET.via = g.tunneled ? 'relay' : 'direct'; dbg('joined via', NET.via);
+      if (K.saveStudio) K.saveStudio({ code: fmt(c), host: w.hostName, session: w.sessionName || '', last: Date.now() });
       return K.afterWelcome(w, { hostName: w.hostName, address: 'internet', port: 0, net: true });
     } catch (e) {
       sig.close(); try { pc.close(); } catch (_) {}
       C.toast('Could not join: ' + e.message, 'err', 6000); return false;
     }
   };
+  NET.status = async (codes, wait = 4000) => {
+    const list = codes.map(clean).filter((c) => c.length === 16); if (!list.length) return {};
+    let sig; try { sig = await signal('cutroom-p-' + rnd(10).toLowerCase()); } catch (_) { return null; }
+    const res = {}, pending = new Map();
+    sig.on = async (m) => { if (m.type === 'ANSWER' && m.payload && m.payload.st) { const w = pending.get(m.src); if (!w) return; try { res[w.code] = await open(w.key, m.payload.st); } catch (_) {} } };
+    for (const c of list) { const rm = c.slice(0, 6), key = await keyFor(rm, c.slice(6)); pending.set(hostIdOf(rm), { code: fmt(c), key }); sig.send('OFFER', hostIdOf(rm), { box: await seal(key, { status: true }) }); }
+    await new Promise((r) => setTimeout(r, wait)); sig.close();
+    return res; // code -> { host, session, peers } for studios that are online
+  };
+  NET.fmt = (c) => fmt(clean(c));
   NET.fetchMedia = (m, onProgress) => new Promise((res) => {
     if (!gs) return res(null);
     NET._waiters.set(m.id, { res, prog: onProgress });

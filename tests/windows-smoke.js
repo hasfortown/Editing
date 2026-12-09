@@ -154,6 +154,23 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
       check('"Fix connection" removes the block rule and allows Cutroom', after.allowed === true && !after.blocked, { allowed: after.allowed, blocked: after.blocked, rules: after.rules });
     }
 
+    // ---- "Ask me before someone joins": turn away, let in, then remove ----
+    await B.page.evaluate(() => C.collab.leave()); await sleep(800);
+    await A.page.evaluate(() => C.collab.setApprove(true));
+    const knock = () => B.page.evaluate(() => { window.__jr = undefined; C.collab.join({ address: '127.0.0.1', port: 0, pin: '', name: 'Sam' }).then((r) => { window.__jr = r; }); });
+    await knock();
+    check('host is asked before someone joins', await waitFor(A.page, () => !!document.querySelector('.approve-card'), null, 30000));
+    await A.page.evaluate(() => document.querySelector('.approve-card [data-a=no]').click());
+    check('host can turn someone away', (await waitFor(B.page, () => window.__jr !== undefined, null, 20000)) && (await B.page.evaluate(() => window.__jr === false && C.collab.mode === 'off')));
+    await knock();
+    await waitFor(A.page, () => !!document.querySelector('.approve-card'), null, 30000);
+    await A.page.evaluate(() => document.querySelector('.approve-card [data-a=yes]').click());
+    check('host lets them in', await waitFor(B.page, () => C.collab.mode === 'guest', null, 30000));
+    await waitFor(A.page, () => C.collab.peers().some((p) => p.name === 'Sam'), null, 15000);
+    await A.page.evaluate(() => window.native.collabKick(C.collab.peers().find((p) => p.name === 'Sam').id));
+    check('host can remove someone', (await waitFor(B.page, () => C.collab.mode === 'off', null, 20000)) && (await waitFor(A.page, () => C.collab.peers().length === 0, null, 10000)));
+    await A.page.evaluate(() => C.collab.setApprove(false));
+
     // ---- internet join code, for real (public connection server + relay) ----
     let netOk = false;
     try {

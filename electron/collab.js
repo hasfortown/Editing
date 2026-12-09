@@ -75,14 +75,14 @@ function create({ send, userDir, version = '' }) {
   const sessions = new Map();
 
   // ---------------- HOST ----------------
-  async function host({ name, sessionName, open = true }) {
+  async function host({ name, sessionName, open = true, approve = false }) {
     await leave(); await refreshPrimary();
     const sessionId = crypto.randomBytes(6).toString('hex');
     const pin = String(crypto.randomInt(100000, 999999));
     const cacheDir = path.join(userDir, 'collab', sessionId);
     await fsp.mkdir(cacheDir, { recursive: true });
     const h = {
-      sessionId, pin, name, sessionName, cacheDir, open: open !== false,
+      sessionId, pin, name, sessionName, cacheDir, open: open !== false, approve: !!approve, approvals: new Map(),
       clients: new Map(), // id -> {ws, name, color, ready, queue}
       media: new Map(),   // mediaId -> local path
       pendingState: new Map(),
@@ -96,7 +96,7 @@ function create({ send, userDir, version = '' }) {
       // with "open" on, anyone on the network who can reach this computer joins without a code
       const pinOk = u.searchParams.get('pin') === h.pin;
       if (u.pathname !== '/ws' || (!pinOk && !h.open)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
-      wss.handleUpgrade(req, socket, head, (ws) => onGuest(h, ws, u.searchParams.get('name') || 'Guest'));
+      wss.handleUpgrade(req, socket, head, (ws) => onGuest(h, ws, u.searchParams.get('name') || 'Guest', pinOk));
     });
     let port = BASE_PORT;
     for (; port < BASE_PORT + 20; port++) {
@@ -124,11 +124,20 @@ function create({ send, userDir, version = '' }) {
     return { ok: true, port, pin, sessionId, open: h.open, addresses: lanAddresses() };
   }
   function setOpen(v) { if (hub) hub.open = !!v; return !!(hub && hub.open); }
+  function setApprove(v) { if (hub) hub.approve = !!v; return !!(hub && hub.approve); }
+  function approve(id, ok) { const f = hub && hub.approvals.get(id); if (f) f(!!ok); return !!f; }
+  function kick(id) {
+    const c = hub && hub.clients.get(id); if (!c) return false;
+    try { c.ws.send(JSON.stringify({ t: 'end', reason: 'kicked' })); } catch (_) {}
+    setTimeout(() => { try { c.ws.close(); } catch (_) {} }, 250);
+    setTimeout(() => { if (hub && hub.clients.get(id) === c) { try { c.ws.terminate(); } catch (_) {} } }, 2500); // they didn't hang up: cut them off
+    return true;
+  }
 
   function broadcast(h, msg, exceptId = null) {
     const s = JSON.stringify(msg);
     for (const [id, c] of h.clients) {
-      if (id === exceptId) continue;
+      if (id === exceptId || c.pending) continue; // people waiting to be let in see nothing yet
       if (!c.ready) { c.queue.push(s); continue; }
       if (c.ws.readyState === WebSocket.OPEN) c.ws.send(s);
     }
@@ -166,30 +175,46 @@ function create({ send, userDir, version = '' }) {
     }
   }
 
-  function onGuest(h, ws, name) {
+  function onGuest(h, ws, name, trusted = false) {
     const id = crypto.randomBytes(4).toString('hex');
     const color = COLORS[h.colorIdx++ % COLORS.length];
     let nm = String(name || 'Guest').slice(0, 40).trim() || 'Guest';
     const taken = new Set([String(h.name).toLowerCase(), ...[...h.clients.values()].map((x) => x.name.toLowerCase())]);
     if (taken.has(nm.toLowerCase())) { let i = 2; while (taken.has(`${nm} ${i}`.toLowerCase())) i++; nm = `${nm} ${i}`; }
-    const c = { ws, name: nm, color, ready: false, queue: [] };
+    const c = { ws, name: nm, color, ready: false, queue: [], pending: !!h.approve && !trusted }; // reconnecting friends (they hold the session token) skip the lobby
     h.clients.set(id, c);
-    // ask the host renderer for the current state
-    const reqId = crypto.randomBytes(4).toString('hex');
-    h.pendingState.set(reqId, (state) => {
-      const peers = [{ id: 'host', name: h.name, color: COLORS[0] }, ...[...h.clients].filter(([k]) => k !== id).map(([k, v]) => ({ id: k, name: v.name, color: v.color }))];
-      ws.send(JSON.stringify({ t: 'welcome', you: id, yourName: c.name, color, sessionId: h.sessionId, state, peers, hostName: h.name, token: h.pin, version, open: h.open, sessionName: h.sessionName }));
-      c.ready = true;
-      for (const q of c.queue) ws.send(q);
-      c.queue = [];
-    });
-    send('collab:stateRequest', reqId);
-    const joinMsg = { t: 'join', id, name: c.name, color };
-    broadcast(h, joinMsg, id);
-    send('collab:message', joinMsg);
-    ws.on('message', (data) => { let m; try { m = JSON.parse(data.toString()); } catch (_) { return; } hubIncoming(h, id, m); });
+    const admit = () => {
+      c.pending = false; c.queue = [];
+      // ask the host renderer for the current state
+      const reqId = crypto.randomBytes(4).toString('hex');
+      h.pendingState.set(reqId, (state) => {
+        const peers = [{ id: 'host', name: h.name, color: COLORS[0] }, ...[...h.clients].filter(([k, v]) => k !== id && !v.pending).map(([k, v]) => ({ id: k, name: v.name, color: v.color }))];
+        ws.send(JSON.stringify({ t: 'welcome', you: id, yourName: c.name, color, sessionId: h.sessionId, state, peers, hostName: h.name, token: h.pin, version, open: h.open, sessionName: h.sessionName }));
+        c.ready = true;
+        for (const q of c.queue) ws.send(q);
+        c.queue = [];
+      });
+      send('collab:stateRequest', reqId);
+      const joinMsg = { t: 'join', id, name: c.name, color };
+      broadcast(h, joinMsg, id);
+      send('collab:message', joinMsg);
+    };
+    if (c.pending) {
+      // "Ask me before someone joins": the guest waits in the lobby until the host lets them in
+      setImmediate(() => { try { if (h.clients.has(id)) ws.send(JSON.stringify({ t: 'waiting', hostName: h.name })); } catch (_) {} }); // next tick: internet guests' bridge id is assigned after onGuest returns
+      const decide = (ok) => {
+        if (!h.approvals.has(id)) return; h.approvals.delete(id); clearTimeout(c.lobbyT);
+        if (!h.clients.has(id)) return;
+        if (ok) admit(); else { try { ws.send(JSON.stringify({ t: 'denied', hostName: h.name })); } catch (_) {} setTimeout(() => { try { ws.close(); } catch (_) {} }, 250); }
+      };
+      h.approvals.set(id, decide);
+      c.lobbyT = setTimeout(() => decide(false), 120000);
+      send('collab:approveReq', id, nm);
+    } else admit();
+    ws.on('message', (data) => { if (c.pending) return; let m; try { m = JSON.parse(data.toString()); } catch (_) { return; } hubIncoming(h, id, m); });
     ws.on('close', () => {
       h.clients.delete(id);
+      if (c.pending) { h.approvals.delete(id); clearTimeout(c.lobbyT); send('collab:approveGone', id); return; }
       const m = { t: 'left', id, name: c.name };
       broadcast(h, m); send('collab:message', m);
     });
@@ -282,14 +307,18 @@ function create({ send, userDir, version = '' }) {
       const url = `ws://${hostPart(address)}:${port}/ws?pin=${encodeURIComponent(pin || '')}&name=${encodeURIComponent(name)}`;
       let ws; try { ws = new WebSocket(url, { handshakeTimeout: 15000, maxPayload: 256 * 1024 * 1024 }); } catch (e) { return resolve({ ok: false, error: 'Bad address: ' + e.message }); }
       let settled = false, sink = null; const early = [];
-      const to = setTimeout(() => fail({ ok: false, error: 'The host did not answer in time' }), 45000);
+      let to = setTimeout(() => fail({ ok: false, error: 'The host did not answer in time' }), 45000);
       const fail = (r) => { if (settled) return; settled = true; clearTimeout(to); try { ws.terminate(); } catch (_) {} resolve(r); };
       ws.on('unexpected-response', (_q, res) => fail(res.statusCode === 401 ? { ok: false, needPin: true, error: 'This session needs a join code' } : { ok: false, error: 'The host refused the connection (' + res.statusCode + ')' }));
       ws.on('error', (e) => fail({ ok: false, error: 'Could not reach the host (' + (e.code || e.message) + ')' }));
       ws.on('close', () => fail({ ok: false, error: 'The host closed the connection' }));
       ws.on('message', (data) => {
         let m; try { m = JSON.parse(data.toString()); } catch (_) { return; }
-        if (!settled) { if (m.t === 'welcome') { settled = true; clearTimeout(to); ws.setSink = (f) => { sink = f; early.splice(0).forEach(f); }; resolve({ ok: true, ws, welcome: m }); } return; }
+        if (!settled) {
+          if (m.t === 'waiting') { clearTimeout(to); to = setTimeout(() => fail({ ok: false, error: 'The host didn’t answer in time' }), 125000); send('collab:joinWaiting', m.hostName || 'The host'); return; }
+          if (m.t === 'denied') { fail({ ok: false, denied: true, error: `${m.hostName || 'The host'} didn’t let you in this time` }); return; }
+          if (m.t === 'welcome') { settled = true; clearTimeout(to); ws.setSink = (f) => { sink = f; early.splice(0).forEach(f); }; resolve({ ok: true, ws, welcome: m }); } return;
+        }
         if (sink) sink(m); else early.push(m);
       });
     });
@@ -423,7 +452,7 @@ function create({ send, userDir, version = '' }) {
   function rtcOpen(name) {
     if (!hub) return { ok: false, error: 'Not hosting' };
     const ee = new EventEmitter(); let vid = null;
-    const ws = { readyState: 1, send: (s) => { if (vid) send('collab:rtcOut', vid, String(s)); }, close: () => { ws.readyState = 3; if (vid) { send('collab:rtcKill', vid); virt.delete(vid); } }, on: (e, f) => ee.on(e, f) };
+    const ws = { readyState: 1, send: (s) => { if (vid && ws.readyState === 1) send('collab:rtcOut', vid, String(s)); }, close: () => { if (ws.readyState === 3) return; ws.readyState = 3; if (vid) { send('collab:rtcKill', vid); if (virt.delete(vid)) ee.emit('close'); } }, terminate: () => ws.close(), on: (e, f) => ee.on(e, f) };
     vid = onGuest(hub, ws, String(name || 'Guest'));
     virt.set(vid, ee);
     return { ok: true, id: vid };
@@ -440,7 +469,7 @@ function create({ send, userDir, version = '' }) {
 
   return {
     rtcOpen, rtcIn, rtcClose, rtcMediaPath, rtcCachePath, rtcMediaSaved,
-    host, join, leave, sendMsg, fetchMedia, upload, discoverStart, discoverStop, setOpen, debugDrop, scan, diagnose,
+    host, join, leave, sendMsg, fetchMedia, upload, discoverStart, discoverStop, setOpen, setApprove, approve, kick, debugDrop, scan, diagnose,
     addresses: async () => { await refreshPrimary(); return lanAddresses(); },
     ping: (address, port) => findServer(address, port ? +port : 0),
     provideState: (reqId, state) => { if (!hub) return; const f = hub.pendingState.get(reqId); if (f) { hub.pendingState.delete(reqId); f(state); } },

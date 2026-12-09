@@ -129,7 +129,8 @@
       const mm = C.project.media[m.id]; const r = C.MR[m.id];
       if (mm && r && (r.status === 'missing' || r.status === 'error')) C.prepareMedia(mm);
     } else if (m.t === 'end') {
-      if (K.mode === 'guest') { C.toast(m.reason === 'lost' ? 'Lost the connection to the host and couldn’t reconnect. You still have a copy — save it to keep it.' : 'The host ended the session. You still have a copy — save it to keep it.', m.reason === 'lost' ? 'err' : 'info', 7000); }
+      if (K.mode === 'guest' && m.reason === 'kicked') C.toast('The host removed you from the session. You still have a copy of the project.', 'info', 7000);
+      else if (K.mode === 'guest') { C.toast(m.reason === 'lost' ? 'Lost the connection to the host and couldn’t reconnect. You still have a copy — save it to keep it.' : 'The host ended the session. You still have a copy — save it to keep it.', m.reason === 'lost' ? 'err' : 'info', 7000); }
       K.reconnecting = false;
       K.mode = 'off'; peers.clear(); myId = null; C.emit('peers'); C.emit('collab');
     }
@@ -141,7 +142,7 @@
   });
 
   K.host = async (name) => {
-    const r = await N.collabHost({ name, sessionName: C.project.name, open: K.lanOpen ? K.lanOpen() : true });
+    const r = await N.collabHost({ name, sessionName: C.project.name, open: K.lanOpen ? K.lanOpen() : true, approve: K.approveOn ? K.approveOn() : false });
     if (!r.ok) { C.toast(r.error || 'Could not start session', 'err'); return false; }
     K.mode = 'host'; myId = 'host'; myColor = '#ff6b9a'; info = r; peers.clear();
     startSync();
@@ -330,7 +331,7 @@
             ${net && codes.length ? `<details style="margin-top:8px"><summary class="hint" style="cursor:pointer;text-align:center">On the same Wi-Fi? Faster local code</summary><div style="display:grid;gap:6px;margin-top:8px">${codes.map((c) => `<div class="hint" style="text-align:center"><span class="kbd">${c.code}</span> <span>(${C.esc(c.name)})</span></div>`).join('')}</div></details>` : ''}${K.netError ? `<p class="hint" style="text-align:center;color:var(--danger)">Internet joining isn't available right now (${C.esc(K.netError)}). People on your Wi-Fi can still join.</p>` : ''}`; })() : `<p class="hint" style="margin-top:0">Edits you make are sent to everyone instantly. Media you import is uploaded to the session automatically.</p>`}
           <div class="collab-shared"><div><b>Work on anything together</b><span class="hint">Video edits sync live. In the 🖼️ Photo editor you share one image (perfect for thumbnails) — everyone sees each other's cursor and layers update as you work.</span></div>${C.photo && C.photo.doc ? `<button class="btn" id="cSharePhoto">${C.icon('photo')}<span>Share “${C.esc(C.photo.doc.name)}”</span></button>` : ''}</div>
           <div class="section-title" style="margin-top:18px"><span>People (${people.length})</span></div>
-          <div style="display:grid;gap:8px">${people.map((p) => `<div style="display:flex;align-items:center;gap:10px"><span style="width:28px;height:28px;border-radius:50%;background:${p.color};color:#000;display:grid;place-items:center;font-weight:700">${C.esc((p.name || '?')[0].toUpperCase())}</span><span>${C.esc(p.name)}<small class="muted" style="display:block;font-size:11px">${K.where(p.mode)}</small></span>${p.playhead != null && (p.mode || 'video') === 'video' ? `<span class="muted" style="margin-left:auto;font-family:var(--mono);font-size:11.5px">${C.fmtTC(p.playhead, C.fps())}</span>` : ''}</div>`).join('')}</div>
+          <div style="display:grid;gap:8px">${people.map((p) => `<div style="display:flex;align-items:center;gap:10px"><span style="width:28px;height:28px;border-radius:50%;background:${p.color};color:#000;display:grid;place-items:center;font-weight:700">${C.esc((p.name || '?')[0].toUpperCase())}</span><span>${C.esc(p.name)}<small class="muted" style="display:block;font-size:11px">${K.where(p.mode)}</small></span>${K.mode === 'host' && p.id && p.id !== 'host' ? `<button class="btn small kick-btn" data-kick="${p.id}" data-name="${C.esc(p.name)}" data-tip="Remove ${C.esc(p.name)} from the session">Remove</button>` : ''}${p.playhead != null && (p.mode || 'video') === 'video' ? `<span class="muted" style="margin-left:auto;font-family:var(--mono);font-size:11.5px">${C.fmtTC(p.playhead, C.fps())}</span>` : ''}</div>`).join('')}</div>
         </div>
         <div class="modal-foot"><button class="btn danger" id="cEnd">${K.mode === 'host' ? 'End session' : 'Leave session'}</button>${K.mode === 'guest' ? `<button class="btn" id="cResync" data-tip="Fetch the host's latest copy of the edit">${C.icon('refresh')}<span>Re-sync</span></button>` : ''}<span style="flex:1"></span><button class="btn" id="cChat">💬 Chat</button><button class="btn primary" data-x>Keep editing</button></div>`;
       C.fillIcons(body);
