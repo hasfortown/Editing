@@ -3,6 +3,8 @@
   const V = (C.voice = {});
   V.PRESETS = [
     ['none', 'None', '🎙️', ''],
+    ['studio', 'Studio voice (clean up)', '🎧', 'highpass=f=80,lowpass=f=15000,afftdn=nr=14:nf=-34:tn=1,acompressor=threshold=0.08:ratio=3.5:attack=8:release=180:makeup=2,equalizer=f=3200:t=q:w=1.2:g=2.5,alimiter=limit=0.95'],
+    ['dehum', 'Remove hum', '🔌', 'bandreject=f=50:w=5,bandreject=f=60:w=5,bandreject=f=100:w=5,bandreject=f=120:w=5,bandreject=f=150:w=5,bandreject=f=180:w=5,highpass=f=45'],
     ['deep', 'Deep voice', '🗿', 'asetrate=48000*0.78,aresample=48000,atempo=1.2820513'],
     ['monster', 'Monster', '👹', 'asetrate=48000*0.62,aresample=48000,atempo=1.6129032,aecho=0.6:0.5:40:0.35,lowpass=f=3500'],
     ['chipmunk', 'Chipmunk', '🐿️', 'asetrate=48000*1.5,aresample=48000,atempo=0.6666667'],
@@ -52,14 +54,21 @@
     const k = keyOf(c); if (!k) return Promise.resolve(null);
     const ex = cache.get(k); if (ex) return ex.promise;
     const m = C.mediaOf(c);
+    // the file isn't here yet (e.g. still arriving from a live session) — try again once it is
+    const r0 = C.MR && C.MR[m.id]; const p = C.mediaPath(m);
+    if (!p || (r0 && r0.status && r0.status !== 'ready')) return Promise.resolve(null);
     const entry = { status: 'processing', path: null };
-    entry.promise = window.native.voiceProcess({ path: C.mediaPath(m), filter: fullFilter(c) }).then((r) => {
-      if (r && r.ok) { entry.status = 'ready'; entry.path = r.path; } else { entry.status = 'error'; C.toast('Voice effect failed: ' + ((r && r.error) || '').slice(-200), 'err', 5000); }
+    entry.promise = window.native.voiceProcess({ path: p, filter: fullFilter(c) }).then((r) => {
+      if (r && r.ok) { entry.status = 'ready'; entry.path = r.path; }
+      else { entry.status = 'error'; cache.delete(k); // don't remember a failure: the next change tries again
+        if (!(C.collab && C.collab.mode === 'guest')) C.toast('Voice effect failed: ' + ((r && r.error) || '').slice(-200), 'err', 5000); }
       C.emit('voiceReady'); C.engine && C.engine.requestDraw(); return entry.path;
-    });
+    }, () => { cache.delete(k); return null; });
     cache.set(k, entry); C.emit('voiceReady');
     return entry.promise;
   };
   V.ensureAll = () => Promise.all(C.allClips().filter(V.active).map(V.ensure));
   C.on('change', () => { for (const c of C.allClips()) if (V.active(c)) V.ensure(c); });
+  // a file finished arriving / loading: process the clips that use it
+  C.on('mediaProgress', (id) => { const r = C.MR && C.MR[id]; if (!r || r.status !== 'ready') return; for (const c of C.allClips()) if (V.active(c) && c.mediaId === id) V.ensure(c); });
 })(window.C);

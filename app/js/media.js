@@ -75,6 +75,8 @@
         if (C.collab && C.collab.canFetch() && !C.localImports.has(m.id)) {
           r.status = 'downloading'; C.emit('mediaProgress', m.id);
           p = await C.collab.fetchMedia(m, (v) => { r.progress = v; C.emit('mediaProgress', m.id); });
+          // the person who added it hasn't finished sending it yet — it's fetched when the session says it arrived
+          if (p && p.waiting) { r.status = 'waiting'; r.progress = 0; C.emit('mediaProgress', m.id); C.emit('media'); return false; }
           if (!p) throw new Error('Download failed');
           r.localPath = p;
         } else { r.status = 'missing'; C.emit('mediaProgress', m.id); C.emit('media'); return false; }

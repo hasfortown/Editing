@@ -79,6 +79,46 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
     check('loudness measure (LUFS) works', loud && loud.ok && typeof loud.lufs === 'number' && loud.lufs < 0, loud);
     const ver = await A.page.evaluate(async () => { const r = await C.versions.snapshot('Named', 'smoke'); const list = await window.native.versionsList(C.project.id || C.UI.filePath || 'untitled'); return { ok: !!(r && r.ok), n: list.length, note: list[0] && list[0].note }; });
     check('version history keeps a copy', ver.ok && ver.n >= 1, ver);
+    // ---- 1.20: text engine, Make a Short, one-frame grab, Fix & enhance tools on the bundled FFmpeg ----
+    const txt = await A.page.evaluate(() => {
+      const cv = document.createElement('canvas'); cv.width = 1280; cv.height = 720; const x = cv.getContext('2d');
+      const tx = Object.assign({}, C.textFX.DEFAULTS || {}, { content: 'Make it *move* with a long line that wraps', size: 72, wrap: 50 });
+      C.textFX.applyMotion(tx, 'smoothRise', true);
+      x.font = C.textFX.font(tx, 72); const L = C.textFX.layout(x, tx, 72, 640);
+      let drew = true; try { C.engine.seek(0); C.engine.requestDraw && C.engine.requestDraw(); } catch (_) { drew = false; }
+      return { lines: L.lines.length, hl: L.hasHl, drew };
+    });
+    check('text: highlight + word wrap + motion preset', txt.lines >= 2 && txt.hl && txt.drew, txt);
+    const vclip = () => A.page.evaluate(() => C.allClips().find((c) => c.kind === 'video').id);
+    const fr = await A.page.evaluate((p) => window.native.frame({ path: p, t: 1, width: 320 }), multi);
+    check('one-frame grab (for the Shorts window)', typeof fr === 'string' && fr.startsWith('data:image/jpeg'), fr && fr.slice(0, 30));
+    const sh = await A.page.evaluate(async (id) => {
+      const c = C.project.clips[id], m = C.mediaOf(c), L = C.shorts.LAYOUTS[0];
+      const n0 = C.allClips().length; C.shorts.apply(c, L, C.shorts.defaults(L, m.width, m.height), { vertical: true });
+      const r = { w: C.project.settings.width, h: C.project.settings.height, added: C.allClips().length - n0 };
+      C.undo(); r.back = C.project.settings.width; return r;
+    }, await vclip());
+    check('Make a Short: 9:16 + camera layer, undo restores', sh.w === 1080 && sh.h === 1920 && sh.added >= 1 && sh.back !== 1080, sh);
+    const fxRun = async (tool, opts = {}) => A.page.evaluate(async ([id, tool, opts]) => {
+      const c = C.project.clips[id]; const t = C.fxTools.TOOLS.find((x) => x.id === tool); const before = c.mediaId;
+      const r = await C.fxTools.run(c, t, opts); const after = C.project.clips[id];
+      return { ok: !!(r && r.ok), err: r && r.error, swapped: after.mediaId !== before, meta: r && r.meta, crop: r && r.crop };
+    }, [await vclip(), tool, opts]);
+    let fx = await fxRun('stabilize', { strength: 2 });
+    check('Fix & enhance: stabilize', fx.ok && fx.swapped, fx); if (fx.swapped) await A.page.evaluate(() => C.undo());
+    fx = await fxRun('reverse');
+    check('Fix & enhance: reverse', fx.ok && fx.swapped, fx); if (fx.swapped) await A.page.evaluate(() => C.undo());
+    fx = await fxRun('slowmo', { factor: 2, quality: 'fast' });
+    check('Fix & enhance: slow motion', fx.ok && fx.swapped && fx.meta && fx.meta.factor === 2, fx); if (fx.swapped) await A.page.evaluate(() => C.undo());
+    const gif = path.join(tmp, 'clip.gif');
+    fx = await fxRun('gif', { width: 320, fps: 10, out: gif });
+    check('Fix & enhance: save as GIF', fx.ok && fs.existsSync(gif) && fs.statSync(gif).size > 1000, fx);
+    const voice = await A.page.evaluate(async () => { const a = C.allClips().find((c) => c.kind === 'audio'); a.voice = { preset: 'studio' }; const p = await C.voice.ensure(a); const st = C.voice.state(a); a.voice = null; return { p: !!p, st: st && st.status }; });
+    check('Studio voice clean-up runs', voice.p && voice.st === 'ready', voice);
+    const boxed = path.join(tmp, 'letterboxed.mp4');
+    execFileSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=640x268:rate=30:duration=2', '-vf', 'pad=640:360:0:46:black', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', boxed]);
+    const bars = await A.page.evaluate((p) => window.native.fxRun({ id: 'smoke-bars', recipe: 'cropdetect', src: p, start: 0, dur: 2 }), boxed);
+    check('black bar detection', bars.ok && bars.crop && Math.abs(bars.crop.y - 46 / 360) < 0.02 && Math.abs(bars.crop.h - 268 / 360) < 0.02, bars);
 
     await A.page.evaluate(() => C.act('t', () => { const c = C.ops.addText(null, 0.5); c.text.content = 'Hello from Windows'; }));
     const hosted = await A.page.evaluate(() => C.collab.host('Alex'));
@@ -124,6 +164,28 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
     await sleep(800);
     await A.page.evaluate(() => { const c = C.allClips().find((x) => x.kind === 'text'); C.act('e', () => { c.t.rotation = 45; }); });
     check('reconnects by itself after a drop', back && await waitFor(B.page, () => C.allClips().find((x) => x.kind === 'text').t.rotation === 45, null, 10000));
+
+    // ---- 1.20: live editing of the same clip from both sides, safe undo, edits made while offline ----
+    const tid = await A.page.evaluate(() => C.allClips().find((x) => x.kind === 'text').id);
+    const dragP = A.page.evaluate(async (id) => { const xs = []; C.begin(); const c = C.project.clips[id]; for (let i = 1; i <= 30; i++) { c.t.x = 0.2 + i * 0.01; C.live(); await new Promise((r) => requestAnimationFrame(r)); xs.push(C.project.clips[id].t.x); } C.commit('Move on canvas'); return xs; }, tid);
+    for (let i = 0; i < 6; i++) { await B.page.evaluate(([id, i]) => C.act('o', () => { C.project.clips[id].opacity = 0.9 - i * 0.05; }), [tid, i]); await sleep(60); }
+    const xs = await dragP; await sleep(1500);
+    check('dragging never jumps back while someone edits the same clip', xs.every((x, i) => !i || x >= xs[i - 1] - 1e-9), xs.filter((x, i) => i && x < xs[i - 1]).length);
+    const both = await Promise.all([A, B].map((P) => P.page.evaluate((id) => ({ x: +C.project.clips[id].t.x.toFixed(4), o: +C.project.clips[id].opacity.toFixed(4) }), tid)));
+    check('both people’s changes to the same clip are kept', both.every((v) => v.x === 0.5 && v.o === 0.65), both);
+    const oldText = await A.page.evaluate((id) => C.project.clips[id].text.content, tid);
+    await A.page.evaluate((id) => C.act('Rename', () => { C.project.clips[id].text.content = 'Host renamed'; }), tid); await sleep(700);
+    await B.page.evaluate((id) => C.act('Move', () => { C.project.clips[id].t.rotation = 77; }), tid); await sleep(700);
+    await A.page.evaluate(() => C.undo()); await sleep(1000);
+    const un = await Promise.all([A, B].map((P) => P.page.evaluate((id) => ({ text: C.project.clips[id].text.content, rot: C.project.clips[id].t.rotation }), tid)));
+    check('undo takes back only your own change', un.every((v) => v.text === oldText && v.rot === 77), un);
+    await B.page.evaluate(() => window.native.collabDebugDrop()); await sleep(150);
+    await B.page.evaluate((id) => C.act('offline', () => { C.project.clips[id].t.scale = 1.33; }), tid);
+    await waitFor(B.page, () => C.collab.mode === 'guest' && !C.collab.reconnecting, null, 45000);
+    check('a change made while the connection was down arrives after reconnecting', await waitFor(A.page, (id) => C.project.clips[id].t.scale === 1.33, tid, 15000));
+    await sleep(1000);
+    const fps2 = [await A.page.evaluate(() => C.collab.fingerprint()), await B.page.evaluate(() => C.collab.fingerprint())];
+    check('both copies identical afterwards', fps2[0] === fps2[1]);
 
     // ---- code-locked session: wrong code refused, right code accepted ----
     await B.page.evaluate(() => C.collab.leave()); await sleep(500);

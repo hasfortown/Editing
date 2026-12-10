@@ -363,6 +363,8 @@
           { label: 'Effect Studio', icon: 'wand', action: () => C.presets.studio() },
           { label: 'Record voiceover', icon: 'mic', key: 'R', action: () => C.recorder.open() },
           { label: 'Picture-in-picture', icon: 'square', disabled: !(p && (p.kind === 'video' || p.kind === 'image')), action: () => C.ops.pip(p) },
+          { label: 'Make a Short…', icon: 'phone', action: () => C.shorts.open(p) },
+          { label: 'Fix & enhance (stabilize, slow motion, reverse…)', icon: 'wand', action: () => C.fxTools.open(p) },
           '-',
           { label: 'Set in point', icon: 'marker', key: 'I', action: () => C.tl.setRange('in') },
           { label: 'Set out point', icon: 'marker', key: 'O', action: () => C.tl.setRange('out') },

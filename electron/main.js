@@ -149,9 +149,10 @@ app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(
 const userDir = () => app.getPath('userData');
 const proxyDir = () => path.join(userDir(), 'proxies');
 
-function runFFmpeg(args, { onStderr, onStdout } = {}) {
+function runFFmpeg(args, { onStderr, onStdout, onSpawn, cwd } = {}) {
   return new Promise((resolve) => {
-    const p = spawn(FFMPEG, args, { windowsHide: true });
+    const p = spawn(FFMPEG, args, { windowsHide: true, cwd: cwd || undefined });
+    if (onSpawn) onSpawn(p);
     let err = '';
     p.stderr.on('data', (d) => { const s = d.toString(); err += s; if (err.length > 200000) err = err.slice(-100000); onStderr && onStderr(s); });
     if (onStdout) p.stdout.on('data', onStdout); else p.stdout.resume();
@@ -282,6 +283,18 @@ ipcMain.handle('fs:exists', async (_e, p) => { try { await fsp.access(p); return
 ipcMain.handle('fs:writeBinary', async (_e, p, buf) => { await fsp.writeFile(p, Buffer.from(buf)); return true; });
 ipcMain.handle('autosave:load', async () => { try { return await fsp.readFile(path.join(userDir(), 'autosave.cutroom'), 'utf8'); } catch (_) { return null; } });
 ipcMain.handle('autosave:save', async (_e, text) => { await fsp.mkdir(userDir(), { recursive: true }); await fsp.writeFile(path.join(userDir(), 'autosave.cutroom'), text, 'utf8'); return true; });
+// a safety copy of the project you had open (e.g. right before joining someone's live session)
+ipcMain.handle('backup:save', async (_e, name, text) => {
+  const dir = path.join(userDir(), 'backups'); await fsp.mkdir(dir, { recursive: true });
+  const safe = String(name || 'Project').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'Project';
+  const d = new Date(); const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}`;
+  const f = path.join(dir, `${safe} (before joining ${stamp}).cutroom`);
+  await fsp.writeFile(f, text, 'utf8');
+  // keep the newest 30
+  const all = (await fsp.readdir(dir).catch(() => [])).filter((x) => x.endsWith('.cutroom'));
+  if (all.length > 30) { const st = await Promise.all(all.map(async (x) => [x, (await fsp.stat(path.join(dir, x))).mtimeMs])); st.sort((a, b) => a[1] - b[1]); for (const [x] of st.slice(0, all.length - 30)) await fsp.rm(path.join(dir, x), { force: true }); }
+  return f;
+});
 ipcMain.handle('shell:showItem', async (_e, p) => { shell.showItemInFolder(p); return true; });
 ipcMain.handle('shell:openPath', async (_e, p) => shell.openPath(p));
 ipcMain.handle('app:info', async () => ({ version: app.getVersion(), ffmpeg: FFMPEG_OK, ffmpegMajor: FFMPEG_MAJOR, platform: process.platform }));
@@ -399,6 +412,16 @@ ipcMain.handle('versions:list', async (_e, key) => {
   return out;
 });
 ipcMain.handle('versions:read', async (_e, key, ts) => { try { return await fsp.readFile(path.join(verDir(key), String(+ts) + '.cutroom'), 'utf8'); } catch (_) { return null; } });
+
+// one full-quality frame as a JPEG data URL (for the Shorts layout window)
+ipcMain.handle('media:frame', async (_e, o = {}) => {
+  if (!o.path) return null;
+  const w = Math.max(64, Math.min(1920, Math.round(+o.width || 960)));
+  const chunks = [];
+  await runFFmpeg(['-hide_banner', '-nostdin', '-loglevel', 'error', '-ss', String(Math.max(0, +o.t || 0)), '-i', o.path, '-frames:v', '1', '-an', '-sn', '-vf', `scale=${w}:-2`, '-f', 'image2pipe', '-vcodec', 'mjpeg', '-q:v', '3', '-'], { onStdout: (d) => chunks.push(d) });
+  const buf = Buffer.concat(chunks);
+  return buf.length ? 'data:image/jpeg;base64,' + buf.toString('base64') : null;
+});
 
 ipcMain.handle('media:waveform', async (_e, p) => {
   // Mono 8 kHz float PCM -> 100 peaks per second
@@ -581,7 +604,7 @@ ipcMain.handle('net:firewallAllow', async () => {
   if (st) fwCache = { t: Date.now(), v: st };
   return { ok: st ? st.allowed : code === 0, cancelled: code === 1223, supported: true, status: st };
 });
-ipcMain.handle('collab:rtcOpen', async (_e, name) => collab.rtcOpen(name));
+ipcMain.handle('collab:rtcOpen', async (_e, name, o) => collab.rtcOpen(name, o || {}));
 ipcMain.handle('collab:rtcIn', async (_e, vid, data) => { collab.rtcIn(vid, data); return true; });
 ipcMain.handle('collab:rtcClose', async (_e, vid) => { collab.rtcClose(vid); return true; });
 ipcMain.handle('collab:rtcMediaPath', async (_e, id) => collab.rtcMediaPath(id));
@@ -829,6 +852,169 @@ ipcMain.handle('voice:process', async (_e, { path: src, filter }) => {
     await fsp.rename(tmp, out);
     return { ok: true, path: out };
   } catch (e) { return { ok: false, error: e.message }; }
+});
+
+// ---------- Fix & enhance: FFmpeg tools that make a processed copy of a clip ----------
+// Each tool works on just the part of the file the clip uses, writes a new file in userData/processed, and reports
+// progress. The original file is never touched.
+const fxDir = () => path.join(userDir(), 'processed');
+const fxJobs = new Map(); // job id -> { procs:Set, cancelled }
+let fxFilterSet = null;
+async function fxFilters() {
+  if (fxFilterSet) return fxFilterSet;
+  let out = ''; await runFFmpeg(['-hide_banner', '-filters'], { onStdout: (d) => { out += d.toString(); } });
+  fxFilterSet = new Set([...out.matchAll(/^\s*[A-Z.|]{2,4}\s+(\w+)\s/gm)].map((m) => m[1]));
+  return fxFilterSet;
+}
+ipcMain.handle('fx:filters', async () => [...(await fxFilters())]);
+ipcMain.handle('fx:cancel', async (_e, id) => { const j = fxJobs.get(id); if (j) { j.cancelled = true; for (const p of j.procs) { try { p.kill('SIGKILL'); } catch (_) {} } } return true; });
+async function fxUnique(name, ext) {
+  await fsp.mkdir(fxDir(), { recursive: true });
+  const base = String(name || 'clip').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').slice(0, 80).trim() || 'clip';
+  for (let i = 1; i < 500; i++) { const f = path.join(fxDir(), `${base}${i > 1 ? ' ' + i : ''}.${ext}`); try { await fsp.access(f); } catch (_) { return f; } }
+  return path.join(fxDir(), `${base} ${Date.now()}.${ext}`);
+}
+const VENC = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p'];
+const AENC = ['-c:a', 'aac', '-b:a', '192k'];
+const n3 = (v) => String(Math.max(0, Math.round(+v * 1000) / 1000));
+ipcMain.handle('fx:run', async (e, o = {}) => {
+  const id = String(o.id || Date.now()); const job = { procs: new Set(), cancelled: false }; fxJobs.set(id, job);
+  const tmpFiles = [];
+  const prog = (v, stage) => { try { e.sender.send('fx:progress', id, Math.max(0, Math.min(1, v)), stage || ''); } catch (_) {} };
+  // run one FFmpeg step; its share of the progress bar is [a, b] and `total` is the output length in seconds
+  const step = async (args, total, a = 0, b = 1, stage = '', cwd) => {
+    if (job.cancelled) throw new Error('cancelled');
+    const r = await runFFmpeg(['-hide_banner', '-nostdin', '-y', ...args.slice(0, -1), '-progress', 'pipe:1', '-nostats', args[args.length - 1]], {
+      cwd, onSpawn: (p) => job.procs.add(p),
+      onStdout: (d) => { const m = /out_time_(?:ms|us)=(\d+)/g; let x, last = null; const t = d.toString(); while ((x = m.exec(t))) last = x; if (last && total > 0) prog(a + (b - a) * Math.min(1, parseInt(last[1], 10) / 1e6 / total), stage); },
+    });
+    if (job.cancelled) throw new Error('cancelled');
+    if (r.code !== 0) throw new Error((r.err || '').split('\n').filter((l) => l.trim()).slice(-3).join(' · ').slice(-400) || 'FFmpeg failed');
+    prog(b, stage);
+    return r;
+  };
+  try {
+    const src = o.src; if (!src) throw new Error('No file');
+    await fsp.access(src);
+    const info = parseProbe((await runFFmpeg(['-hide_banner', '-i', src])).err);
+    const start = Math.max(0, +o.start || 0);
+    const dur = Math.max(0.1, Math.min(+o.dur || info.duration || 1, (info.duration || 1e9) - start + 0.05));
+    const inp = ['-ss', n3(start), '-t', n3(dur), '-i', src];
+    const W = info.width || 1920, H = info.height || 1080, fps = info.fps > 1 && info.fps < 241 ? info.fps : 30;
+    const has = await fxFilters();
+    const opt = o.opts || {};
+    const amap = info.hasAudio ? ['-map', '0:a:0?'] : [];
+    const vOut = (vf, extra = []) => [...inp, '-map', '0:v:0', ...amap, '-vf', vf, ...VENC, ...(info.hasAudio ? AENC : []), ...extra, '-movflags', '+faststart'];
+    const name = String(o.name || path.basename(src)).replace(/\.[a-z0-9]{1,5}$/i, '');
+    let out, meta = {};
+    switch (o.recipe) {
+      case 'stabilize': {
+        const k = Math.max(0, Math.min(2, (+opt.strength || 2) - 1));
+        out = await fxUnique(name + ' (steady)', 'mp4');
+        if (has.has('vidstabdetect') && has.has('vidstabtransform')) {
+          const trf = `job-${id.replace(/\W/g, '')}.trf`; tmpFiles.push(path.join(fxDir(), trf));
+          await step([...inp, '-map', '0:v:0', '-vf', `vidstabdetect=shakiness=${[4, 6, 9][k]}:accuracy=15:result=${trf}`, '-f', 'null', '-'], dur, 0, 0.45, 'Measuring the shake', fxDir());
+          await step([...vOut(`vidstabtransform=input=${trf}:smoothing=${[10, 20, 35][k]}:zoom=${[2, 4, 6][k]}:optzoom=0:interpol=bicubic,unsharp=5:5:0.6:3:3:0.3`), out], dur, 0.45, 1, 'Smoothing', fxDir());
+          meta.method = 'vidstab';
+        } else {
+          const z = [0.95, 0.93, 0.9][k];
+          await step([...vOut(`deshake=rx=${[16, 32, 64][k]}:ry=${[16, 32, 64][k]}:edge=clamp,crop=trunc(iw*${z}/2)*2:trunc(ih*${z}/2)*2,scale=${W}:${H}:flags=bicubic,setsar=1`), out], dur, 0, 1, 'Smoothing');
+          meta.method = 'deshake';
+        }
+        break;
+      }
+      case 'slowmo': {
+        const k = [2, 4].includes(+opt.factor) ? +opt.factor : 2;
+        const smooth = opt.quality !== 'fast';
+        out = await fxUnique(name + ` (slow ${k}x)`, 'mp4');
+        const mi = smooth ? `minterpolate=fps=${n3(fps * k)}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1` : `minterpolate=fps=${n3(fps * k)}:mi_mode=blend`;
+        const vf = `scale='min(1920,iw)':-2,${mi},setpts=${k}*PTS`;
+        const af = k === 2 ? 'atempo=0.5' : 'atempo=0.5,atempo=0.5';
+        const keepSound = info.hasAudio && opt.sound !== 'off';
+        await step([...inp, '-map', '0:v:0', ...(keepSound ? ['-map', '0:a:0?', '-af', af] : []), '-vf', vf, '-r', n3(fps), ...VENC, ...(keepSound ? AENC : ['-an']), '-movflags', '+faststart', out], dur * k, 0, 1, 'Making in-between frames');
+        meta.factor = k;
+        break;
+      }
+      case 'reverse': {
+        // reversing needs every frame in memory, so it's done in short pieces that are joined back in reverse order
+        const frameBytes = Math.max(1, W * H * 1.5);
+        const chunk = Math.max(0.5, Math.min(4, 260e6 / frameBytes / fps));
+        const parts = []; const n = Math.ceil(dur / chunk - 1e-6);
+        for (let i = n - 1; i >= 0; i--) {
+          const s0 = start + i * chunk, d0 = Math.min(chunk, dur - i * chunk); if (d0 <= 0.01) continue;
+          const part = path.join(fxDir(), `job-${id.replace(/\W/g, '')}-${String(i).padStart(4, '0')}.mkv`); tmpFiles.push(part);
+          await fsp.mkdir(fxDir(), { recursive: true });
+          const done = (n - 1 - i) / n;
+          await step(['-ss', n3(s0), '-t', n3(d0), '-i', src, '-map', '0:v:0', ...amap, '-vf', 'reverse', ...(info.hasAudio ? ['-af', 'areverse', '-c:a', 'pcm_s16le'] : []), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p', part], d0, done * 0.92, (done + 1 / n) * 0.92, 'Reversing');
+          parts.push(part);
+        }
+        const list = path.join(fxDir(), `job-${id.replace(/\W/g, '')}.txt`); tmpFiles.push(list);
+        await fsp.writeFile(list, parts.map((p) => `file '${p.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n'));
+        out = await fxUnique(name + ' (reversed)', 'mp4');
+        await step(['-f', 'concat', '-safe', '0', '-i', list, '-c:v', 'copy', ...(info.hasAudio ? AENC : []), '-movflags', '+faststart', out], dur, 0.92, 1, 'Joining');
+        break;
+      }
+      case 'denoise': {
+        const lv = { light: '2:1.5:3:2.5', medium: '4:3:6:4.5', strong: '7:5.5:10:8' }[opt.level] || '4:3:6:4.5';
+        out = await fxUnique(name + ' (clean)', 'mp4');
+        await step([...vOut(`hqdn3d=${lv}`), out], dur, 0, 1, 'Cleaning up grain');
+        break;
+      }
+      case 'deflicker': {
+        out = await fxUnique(name + ' (no flicker)', 'mp4');
+        await step([...vOut(`deflicker=size=${Math.max(3, Math.min(15, +opt.size || 7))}:mode=pm`), out], dur, 0, 1, 'Evening out the light');
+        break;
+      }
+      case 'deinterlace': {
+        out = await fxUnique(name + ' (progressive)', 'mp4');
+        await step([...vOut(has.has('bwdif') ? 'bwdif=mode=send_frame:parity=auto:deint=all' : 'yadif=mode=send_frame:parity=auto:deint=all'), out], dur, 0, 1, 'Removing interlace lines');
+        break;
+      }
+      case 'delogo': {
+        const b = opt.box || {}; // fractions of the frame
+        let x = Math.round((+b.x || 0) * W), y = Math.round((+b.y || 0) * H), w = Math.round((+b.w || 0.1) * W), h = Math.round((+b.h || 0.1) * H);
+        x = Math.max(1, Math.min(W - 4, x)); y = Math.max(1, Math.min(H - 4, y)); w = Math.max(2, Math.min(W - 1 - x, w)); h = Math.max(2, Math.min(H - 1 - y, h));
+        out = await fxUnique(name + ' (no logo)', 'mp4');
+        await step([...vOut(`delogo=x=${x}:y=${y}:w=${w}:h=${h}`), out], dur, 0, 1, 'Painting out the logo');
+        break;
+      }
+      case 'thumbnail': {
+        // find the most representative frame on a small copy, then grab it in full quality
+        let pick = 0; const sample = Math.min(dur, 120), nf = Math.max(2, Math.min(480, Math.round(sample * 4)));
+        const r1 = await step(['-ss', n3(start), '-t', n3(sample), '-i', src, '-map', '0:v:0', '-vf', `fps=4,scale=320:-2,thumbnail=n=${nf},showinfo`, '-frames:v', '1', '-f', 'null', '-'], sample, 0, 0.8, 'Looking at every frame');
+        const pt = /Parsed_showinfo[^\n]*?pts_time:\s*([\d.]+)/.exec(r1.err); if (pt) pick = Math.max(0, Math.min(sample - 0.05, parseFloat(pt[1])));
+        out = await fxUnique(name + ' (best frame)', 'png');
+        await step(['-ss', n3(start + pick), '-i', src, '-map', '0:v:0', '-frames:v', '1', out], 1, 0.8, 1, 'Saving the frame');
+        meta.at = pick;
+        break;
+      }
+      case 'gif': {
+        if (!o.out) throw new Error('No file chosen');
+        out = o.out; const gfps = Math.max(5, Math.min(30, +opt.fps || 15)), gw = Math.max(120, Math.min(1080, +opt.width || 480));
+        await step([...inp, '-map', '0:v:0', '-vf', `fps=${gfps},scale=${gw}:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle`, '-loop', '0', out], dur, 0, 1, 'Making the GIF');
+        break;
+      }
+      case 'cropdetect': {
+        // find black bars: sample the clip and keep the biggest picture area seen
+        const r = await step([...inp.slice(0, 2), '-t', n3(Math.min(dur, 30)), '-i', src, '-map', '0:v:0', '-vf', 'fps=2,cropdetect=limit=24:round=2:reset=0', '-f', 'null', '-'], Math.min(dur, 30), 0, 1, 'Looking for black bars');
+        const all = [...r.err.matchAll(/crop=(\d+):(\d+):(\d+):(\d+)/g)].map((m) => m.slice(1).map(Number));
+        const last = all[all.length - 1];
+        fxJobs.delete(id);
+        if (!last) return { ok: true, crop: null, W, H };
+        const [cw, ch, cx, cy] = last;
+        return { ok: true, crop: { x: cx / W, y: cy / H, w: cw / W, h: ch / H }, W, H };
+      }
+      default: throw new Error('Unknown tool');
+    }
+    const st = await fsp.stat(out).catch(() => null);
+    if (!st || !st.size) throw new Error('FFmpeg made an empty file');
+    return { ok: true, path: out, meta };
+  } catch (err) {
+    return { ok: false, cancelled: job.cancelled || /cancelled/.test(err.message), error: err.message };
+  } finally {
+    fxJobs.delete(id);
+    for (const f of tmpFiles) fsp.rm(f, { force: true }).catch(() => {});
+  }
 });
 
 // ---------- Title bar colors follow the app theme ----------

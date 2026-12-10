@@ -649,8 +649,19 @@
     });
   }
 
+  function fontPicker(parent, get, set) {
+    const row = C.h('<div class="row two"><label>Font</label><button class="select compact fp-btn" data-tip="Choose a font"></button></div>');
+    const b = row.querySelector('button');
+    const sync = () => { const f = get(); b.textContent = f; b.style.fontFamily = `"${String(f).replace(/"/g, '')}", "Segoe UI", sans-serif`; };
+    sync(); refreshers.push(sync);
+    b.onclick = () => C.fontMenu(b, get(), (f) => { C.begin(); set(f); commit('Font'); sync(); });
+    parent.appendChild(row);
+  }
+
   function tabText(body, c) {
     const tx = c.text;
+    const D = C.textFX.DEFAULTS; for (const k in D) if (tx[k] === undefined) tx[k] = C.deep(D[k]);
+    const X = C.textFX;
     const s = section(body, 'Content');
     const ta = C.h('<textarea class="textarea" spellcheck="false"></textarea>');
     ta.value = tx.content;
@@ -660,38 +671,91 @@
     ta.addEventListener('keydown', (e) => e.stopPropagation());
     refreshers.push(() => { if (document.activeElement !== ta) ta.value = tx.content; });
     s.appendChild(ta);
-    const emo = C.h(`<button class="btn" style="margin-top:8px">${C.icon('smile')}<span>Insert emoji</span></button>`);
-    emo.onclick = (e) => C.emoji.picker(emo, (em) => {
+    const btns = C.h('<div class="tx-btns"></div>'); s.appendChild(btns);
+    const emo = C.h(`<button class="btn">${C.icon('smile')}<span>Emoji</span></button>`);
+    emo.onclick = () => C.emoji.picker(emo, (em) => {
       const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a;
       ta.value = ta.value.slice(0, a) + em + ta.value.slice(b); ta.focus(); ta.selectionStart = ta.selectionEnd = a + em.length;
       C.begin(); tx.content = ta.value; commit('Insert emoji'); C.tl.render();
     });
-    s.appendChild(emo);
+    const hlb = C.h(`<button class="btn" data-tip="Select words in the box above, then click to make them stand out">${C.icon('sparkles')}<span>Highlight words</span></button>`);
+    hlb.onclick = () => {
+      const a = ta.selectionStart ?? 0, b = ta.selectionEnd ?? 0;
+      if (a === b) { C.toast('Select a word or two in the text box first, then click Highlight', 'info', 2600); ta.focus(); return; }
+      const sel = ta.value.slice(a, b); const on = /^\*[^*]+\*$/.test(sel);
+      const rep = on ? sel.slice(1, -1) : '*' + sel.replace(/\*/g, '').trim() + '*' + (/\s$/.test(sel) ? ' ' : '');
+      ta.value = ta.value.slice(0, a) + rep + ta.value.slice(b);
+      C.begin(); tx.content = ta.value; commit(on ? 'Remove highlight' : 'Highlight words'); C.tl.render();
+    };
+    btns.append(emo, hlb);
+    s.appendChild(C.h('<p class="hint">Words wrapped in <b>*stars*</b> are highlighted — great for Shorts captions.</p>'));
+    color(s, 'Highlight', () => tx.hlColor, (v) => { tx.hlColor = v; });
+    seg(s, 'Highlight style', [['color', 'Colour'], ['box', 'Box']], () => tx.hlStyle, (v) => { tx.hlStyle = v; });
+
+    // ---- text animation: one-click gallery + full control ----
+    const an = section(body, 'Text animation', () => { Object.assign(tx, { charIn: 'none', charOut: 'none', charLoop: 'none', unit: 'char', easing: 'smooth', stagger: 0.04, charDur: 0.45, loopSpeed: 1 }); I.render(true); });
+    const grid = C.h('<div class="tm-grid"></div>'); an.appendChild(grid);
+    const cur = X.motionId(tx);
+    X.MOTION.forEach((m, i) => {
+      const b = C.h(`<button class="tm-chip${cur === m.id ? ' on' : ''}" data-tip="${C.esc(m.name)} — click to use it"><canvas width="200" height="84"></canvas><span>${C.esc(m.name)}</span></button>`);
+      C.motionPreview(b.querySelector('canvas'), Object.assign({ i }, m));
+      b.onclick = () => {
+        C.begin(); X.applyMotion(tx, m.id, tx.charOut && tx.charOut !== 'none'); commit('Text animation: ' + m.name);
+        grid.querySelectorAll('.tm-chip').forEach((x) => x.classList.toggle('on', x === b)); refresh(); playIntro();
+      };
+      grid.appendChild(b);
+    });
+    const playIntro = () => {
+      const n = Math.max(1, (tx.content || '').split(tx.unit === 'line' ? '\n' : tx.unit === 'word' ? /\s+/ : '').length);
+      const span = Math.min(c.duration, (n - 1) * (tx.stagger || 0) + (tx.charDur || 0.45) + 0.6);
+      C.engine.seek(c.start + 0.001); C.engine.play();
+      clearTimeout(I._pvStop); I._pvStop = setTimeout(() => { if (C.UI.playing && C.UI.playhead <= C.clipEnd(c) + 0.05) C.engine.pause(); }, span * 1000);
+    };
+    select(an, 'In', X.CHAR_IN, () => tx.charIn, (v) => { tx.charIn = v; });
+    select(an, 'Out', X.CHAR_OUT, () => tx.charOut, (v) => { tx.charOut = v; });
+    seg(an, 'Animate by', X.UNITS.map(([v, l]) => [v, l]), () => tx.unit, (v) => { tx.unit = v; });
+    select(an, 'Feel', X.EASINGS, () => tx.easing, (v) => { tx.easing = v; });
+    slider(an, 'Stagger', () => tx.stagger, (v) => { tx.stagger = C.clamp(v, 0, 1); }, { min: 0, max: 0.4, step: 0.005, ...secs, def: 0.04 });
+    slider(an, 'Speed', () => tx.charDur, (v) => { tx.charDur = C.clamp(v, 0.05, 3); }, { min: 0.05, max: 2, step: 0.01, ...secs, def: 0.45 });
+    select(an, 'Loop', X.CHAR_LOOP, () => tx.charLoop, (v) => { tx.charLoop = v; });
+    slider(an, 'Loop speed', () => tx.loopSpeed, (v) => { tx.loopSpeed = C.clamp(v, 0.1, 5); }, { min: 0.1, max: 4, step: 0.05, def: 1, fmt: (v) => (+v).toFixed(2) + '×' });
+    const ab = C.h('<div class="tx-btns"></div>'); an.appendChild(ab);
+    const pv = C.h(`<button class="btn">${C.icon('play')}<span>Preview</span></button>`); pv.onclick = playIntro;
+    const mir = C.h(`<button class="btn" data-tip="Leave the same way it came in">${C.icon('swap') || ''}<span>Animate out too</span></button>`);
+    mir.onclick = () => { if (!tx.charIn || tx.charIn === 'none') { C.toast('Pick an animation first', 'info'); return; } C.begin(); tx.charOut = X.OUT_PAIR[tx.charIn] || 'fade'; commit('Animate out'); refresh(); };
+    ab.append(pv, mir);
+
     const st = section(body, 'Style', () => { const content = tx.content; Object.assign(tx, C.defaultText(), { content }); });
-    select(st, 'Font', C.FONTS.map((f) => [f, f]), () => tx.font, (v) => { tx.font = v; });
+    fontPicker(st, () => tx.font, (v) => { tx.font = v; });
+    select(st, 'Weight', X.WEIGHTS.map(([v, l]) => [String(v), l]), () => String(X.weight(tx)), (v) => { tx.weight = +v; tx.bold = +v >= 600; });
     prop(st, c, 'text.size', 'Size', { min: 12, max: 400, step: 1, unit: 'px', def: 96, clamp: (v) => C.clamp(v, 4, 800) });
     color(st, 'Color', () => tx.color, (v) => { tx.color = v; });
-    toggles(st, 'Style', [['Bold', 'bold', () => tx.bold, (v) => { tx.bold = v; }], ['Italic', 'italic', () => tx.italic, (v) => { tx.italic = v; }], ['ALL CAPS', null, () => tx.uppercase, (v) => { tx.uppercase = v; }]]);
+    toggles(st, 'Style', [['Bold', 'bold', () => X.weight(tx) >= 600, (v) => { tx.bold = v; tx.weight = v ? 700 : 400; }], ['Italic', 'italic', () => tx.italic, (v) => { tx.italic = v; }]]);
+    seg(st, 'Case', X.CASES.map(([v, l]) => [v, l]), () => X.caseOf(tx), (v) => { tx.textCase = v; tx.uppercase = v === 'upper'; });
     seg(st, 'Align', [['left', 'Left', 'alignLeft'], ['center', 'Center', 'alignCenter'], ['right', 'Right', 'alignRight']], () => tx.align, (v) => { tx.align = v; });
     prop(st, c, 'text.letterSpacing', 'Spacing', { min: -10, max: 50, step: 0.5, def: 0 });
     slider(st, 'Line height', () => tx.lineHeight, (v) => { tx.lineHeight = v; }, { min: 0.7, max: 2.5, step: 0.05, def: 1.15 });
+    slider(st, 'Wrap width', () => tx.wrap || 0, (v) => { tx.wrap = v < 10 ? 0 : C.clamp(v, 10, 100); }, { min: 0, max: 100, step: 1, def: 0, fmt: (v) => (v ? Math.round(v) + '%' : 'Off'), parse: (s) => (/off/i.test(s) ? 0 : parseFloat(s)) });
+    st.appendChild(C.h('<p class="hint">Wrap width breaks long text onto new lines automatically (a % of the frame width).</p>'));
+
     const ol = section(body, 'Outline & shadow');
     color(ol, 'Outline', () => tx.strokeColor, (v) => { tx.strokeColor = v; });
     prop(ol, c, 'text.strokeWidth', 'Thickness', { min: 0, max: 20, step: 0.5, def: 0, clamp: (v) => Math.max(0, v) });
+    prop(ol, c, 'text.stroke2Width', 'Outer outline', { min: 0, max: 20, step: 0.5, def: 0, clamp: (v) => Math.max(0, v) });
+    color(ol, 'Outer color', () => tx.stroke2Color, (v) => { tx.stroke2Color = v; });
     slider(ol, 'Shadow', () => tx.shadow, (v) => { tx.shadow = C.clamp(v, 0, 1); }, { min: 0, max: 1, step: 0.01, ...pct, def: 0.4 });
+    color(ol, 'Shadow color', () => tx.shadowColor, (v) => { tx.shadowColor = v; });
+    slider(ol, 'Shadow blur', () => tx.shadowBlur, (v) => { tx.shadowBlur = C.clamp(v, 0, 100); }, { min: 0, max: 80, step: 1, def: 18 });
+    slider(ol, 'Distance', () => tx.shadowDist, (v) => { tx.shadowDist = C.clamp(v, 0, 60); }, { min: 0, max: 40, step: 0.5, def: 5 });
+    slider(ol, 'Angle', () => tx.shadowAngle, (v) => { tx.shadowAngle = v; }, { min: 0, max: 360, step: 1, unit: '°', def: 90 });
+
     const bg = section(body, 'Background');
     color(bg, 'Color', () => tx.bg, (v) => { tx.bg = v; });
     slider(bg, 'Opacity', () => tx.bgOpacity, (v) => { tx.bgOpacity = C.clamp(v, 0, 1); }, { min: 0, max: 1, step: 0.01, ...pct, def: 0 });
     select(bg, 'Style', [['box', 'Box'], ['pill', 'Pill'], ['line', 'Highlight each line']], () => tx.bgStyle || 'box', (v) => { tx.bgStyle = v; });
-    const D = C.textFX.DEFAULTS; for (const k in D) if (tx[k] === undefined) tx[k] = C.deep(D[k]);
-    const la = section(body, 'Letter animation');
-    select(la, 'In', C.textFX.CHAR_IN, () => tx.charIn, (v) => { tx.charIn = v; });
-    select(la, 'Out', C.textFX.CHAR_OUT, () => tx.charOut, (v) => { tx.charOut = v; });
-    select(la, 'Loop', C.textFX.CHAR_LOOP, () => tx.charLoop, (v) => { tx.charLoop = v; });
-    slider(la, 'Stagger', () => tx.stagger, (v) => { tx.stagger = C.clamp(v, 0, 1); }, { min: 0, max: 0.3, step: 0.005, ...secs, def: 0.04 });
-    slider(la, 'Letter speed', () => tx.charDur, (v) => { tx.charDur = C.clamp(v, 0.05, 3); }, { min: 0.05, max: 1.5, step: 0.01, ...secs, def: 0.45 });
-    slider(la, 'Loop speed', () => tx.loopSpeed, (v) => { tx.loopSpeed = C.clamp(v, 0.1, 5); }, { min: 0.1, max: 4, step: 0.05, def: 1, fmt: (v) => (+v).toFixed(2) + '×' });
-    la.appendChild(C.h('<p class="hint">Letter animations play per character. Combine with the clip Animation tab and keyframes for full control.</p>'));
+    slider(bg, 'Padding', () => tx.bgPad, (v) => { tx.bgPad = C.clamp(v, 0, 150); }, { min: 0, max: 120, step: 1, def: 35 });
+    slider(bg, 'Roundness', () => tx.bgRadius, (v) => { tx.bgRadius = C.clamp(v, 0, 200); }, { min: 0, max: 120, step: 1, def: 22 });
+
     const fl = section(body, 'Fill');
     seg(fl, 'Type', [['solid', 'Solid'], ['gradient', 'Gradient']], () => tx.fill, (v) => { tx.fill = v; I.render(true); });
     if (tx.fill === 'gradient') {
@@ -705,11 +769,7 @@
     prop(gl, c, 'text.extrude', '3D depth', { min: 0, max: 60, step: 0.5, def: 0 });
     color(gl, '3D color', () => tx.extrudeColor, (v) => { tx.extrudeColor = v; });
     slider(gl, '3D angle', () => tx.extrudeAngle, (v) => { tx.extrudeAngle = v; }, { min: 0, max: 360, step: 1, unit: '°', def: 135 });
-    const cu = section(body, 'Curve & second outline');
-    prop(cu, c, 'text.curve', 'Curve', { min: -100, max: 100, step: 1, def: 0 });
-    prop(cu, c, 'text.stroke2Width', 'Outer outline', { min: 0, max: 20, step: 0.5, def: 0, clamp: (v) => Math.max(0, v) });
-    color(cu, 'Outer color', () => tx.stroke2Color, (v) => { tx.stroke2Color = v; });
-    color(cu, 'Shadow color', () => tx.shadowColor, (v) => { tx.shadowColor = v; });
+    prop(gl, c, 'text.curve', 'Curve', { min: -100, max: 100, step: 1, def: 0 });
     const f = section(body, 'Fade');
     slider(f, 'Fade in', () => c.fadeIn, (v) => { c.fadeIn = C.clamp(v, 0, c.duration - c.fadeOut); }, { min: 0, max: Math.min(5, c.duration), step: 0.05, ...secs, def: 0 });
     slider(f, 'Fade out', () => c.fadeOut, (v) => { c.fadeOut = C.clamp(v, 0, c.duration - c.fadeIn); }, { min: 0, max: Math.min(5, c.duration), step: 0.05, ...secs, def: 0 });

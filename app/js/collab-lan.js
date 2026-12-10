@@ -123,6 +123,7 @@
         if (cancelled) { if (r.ok) N.collabLeave(); return; }
         if (!r.ok) {
           if (r.needPin) { step('connect', 'err', 'Code needed'); pinBox.querySelector('p').innerHTML = p ? '<span style="color:var(--danger)">That code wasn’t right.</span> Check the 6-digit code in the host’s session window.' : 'This session needs the host’s 6-digit code.'; pinBox.hidden = false; return; }
+          if (r.version) { step('connect', 'err', 'Different Cutroom version'); return fail(`<b>${esc(r.error)}</b><p class="hint">Your version: ${esc(C.appVersion || '?')}${info.version ? ` · host: ${esc(info.version)}` : ''}. Install the newest Cutroom on both computers.</p>`, false); }
           step('connect', 'err', esc(r.error || 'Failed')); return fail(`<b>${esc(r.error || 'Couldn’t connect')}</b>${tips(shown)}`);
         }
         joined = true;
@@ -136,11 +137,12 @@
         const upd = () => {
           const ms = Object.values(C.project.media); if (!ms.length) { step('media', 'ok', 'Nothing to download'); return done(); }
           const st = ms.map((m) => C.MR[m.id] || { status: 'loading', progress: 0 });
-          const ready = st.filter((x) => x.status === 'ready').length, bad = st.filter((x) => x.status === 'error' || x.status === 'missing').length;
-          const pct = st.reduce((a, x) => a + (x.status === 'ready' || x.status === 'error' || x.status === 'missing' ? 1 : x.status === 'downloading' ? (x.progress || 0) * 0.9 : 0.05), 0) / ms.length;
+          const ready = st.filter((x) => x.status === 'ready').length, bad = st.filter((x) => x.status === 'error' || x.status === 'missing').length, wait = st.filter((x) => x.status === 'waiting').length;
+          const pct = st.reduce((a, x) => a + (['ready', 'error', 'missing', 'waiting'].includes(x.status) ? 1 : x.status === 'downloading' ? (x.progress || 0) * 0.9 : 0.05), 0) / ms.length;
           bar.style.width = Math.round(pct * 100) + '%';
-          step('media', ready + bad >= ms.length ? (bad ? 'err' : 'ok') : 'run', `${ready} of ${ms.length} ready${bad ? ` · ${bad} couldn't be fetched` : ''}`);
-          if (ready + bad >= ms.length) done();
+          const fin = ready + bad + wait >= ms.length;
+          step('media', fin ? (bad ? 'err' : 'ok') : 'run', `${ready} of ${ms.length} ready${wait ? ` · ${wait} still being sent by a friend (they'll appear by themselves)` : ''}${bad ? ` · ${bad} couldn't be fetched` : ''}`);
+          if (fin) done();
         };
         const done = () => { if (finished) return; setTimeout(() => { if (!finished) close(); }, 700); };
         C.on('mediaProgress', upd); C.on('media', upd); unsub = () => { C.off('mediaProgress', upd); C.off('media', upd); };

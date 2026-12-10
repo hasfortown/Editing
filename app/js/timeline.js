@@ -129,7 +129,7 @@
     const m = C.mediaOf(c);
     const r = m && C.MR[m.id];
     const sel = C.selection.has(c.id);
-    const label = c.kind === 'text' ? (c.text.content.split('\n')[0] || 'Text') : c.name;
+    const label = c.kind === 'text' ? (c.text.content.split('\n')[0].replace(/\*/g, '') || 'Text') : c.name;
     const icon = { video: 'film', image: 'image', audio: 'music', text: c.sticker ? 'smile' : 'text', color: 'square', effect: 'sparkles', shape: 'shapes' }[c.kind];
     const status = r && r.status !== 'ready' ? `<span class="tag">${r.status === 'missing' ? 'MISSING' : r.status === 'error' ? 'ERROR' : '…'}</span>` : '';
     const fresh = knownClips.size > 0 && !knownClips.has(c.id) && freshBudget-- > 0;
@@ -479,14 +479,18 @@
       removeEventListener('pointermove', move); removeEventListener('pointerup', up);
       if (!moved) { if (deferSelect) C.select([primary.id]); return; }
       endDrag();
+      // in a live session the project can change under a drag: look clips and tracks up again now
+      const live = sel.map((c) => C.project.clips[c.id]).filter(Boolean);
+      const tidFor = (c) => { const o = orig.get(c.id), t = order[order.indexOf(o.trackId) + dTrack]; return C.project.tracks[t] ? t : C.project.tracks[o.trackId] ? o.trackId : c.trackId; };
+      if (!live.length) return;
       if (ev && ev.altKey) {
         C.act('Duplicate (Alt-drag)', () => {
           const gmap = {}; const ids = [];
-          for (const c of sel) {
+          for (const c of live) {
             const d = C.deep(c); d.id = C.uid('c_');
             if (c.group) d.group = gmap[c.group] = gmap[c.group] || C.uid('g_');
             d.start = C.snapTime(Math.max(0, orig.get(c.id).start + dt));
-            d.trackId = order[order.indexOf(orig.get(c.id).trackId) + dTrack];
+            d.trackId = tidFor(c);
             if (C.overlaps(d.trackId, d.start, C.clipEnd(d))) d.trackId = C.findSpace(d.kind, d.start, d.duration);
             C.project.clips[d.id] = d; ids.push(d.id);
           }
@@ -495,13 +499,13 @@
         return;
       }
       C.act(sel.length > 1 ? 'Move clips' : 'Move clip', () => {
-        for (const c of sel) {
+        for (const c of live) {
           c.start = C.snapTime(Math.max(0, orig.get(c.id).start + dt));
-          c.trackId = order[order.indexOf(orig.get(c.id).trackId) + dTrack];
+          c.trackId = tidFor(c);
         }
         // resolve collisions: bump colliding clips to a free track
         const placed = new Set();
-        for (const c of sel.sort((a, b) => a.start - b.start)) {
+        for (const c of live.sort((a, b) => a.start - b.start)) {
           const others = new Set([c.id, ...[...exclude].filter((id) => !placed.has(id))]);
           if (C.overlaps(c.trackId, c.start, C.clipEnd(c), others)) c.trackId = C.findSpace(c.kind, c.start, c.duration, null, others);
           placed.add(c.id);
@@ -693,6 +697,8 @@
         { label: 'Add effect…', icon: 'sparkles', disabled: !visual, action: () => C.presets.picker(sel.filter((x) => x.kind !== 'audio')) },
         { label: 'Save effects as preset…', icon: 'save', disabled: !(c.effects && c.effects.length), action: () => C.presets.saveFromClip(c) },
         { label: 'Picture-in-picture', icon: 'square', disabled: !(c.kind === 'video' || c.kind === 'image'), action: () => C.ops.pip(c) },
+        { label: 'Make a Short…', icon: 'phone', disabled: !(c.kind === 'video' || c.kind === 'image'), action: () => C.shorts.open(c) },
+        { label: 'Fix & enhance…', icon: 'wand', action: () => C.fxTools.open(c) },
         '-',
         { label: sel.length > 1 ? 'Group clips' : 'Group (select 2+ clips)', icon: 'link', key: 'Ctrl+G', disabled: sel.length < 2, action: () => C.ops.group() },
         { label: 'Ungroup', icon: 'link', key: 'Ctrl+Shift+G', disabled: !sel.some((x) => x.group), action: () => C.ops.ungroup() },

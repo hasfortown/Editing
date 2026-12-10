@@ -148,7 +148,7 @@
       th.appendChild(cv);
     } else th.innerHTML = C.icon(m.kind === 'image' ? 'image' : 'film');
     if (r.status && r.status !== 'ready') {
-      const labels = { loading: 'Reading…', thumbs: 'Generating previews…', proxying: 'Converting for editing', downloading: 'Receiving from host', missing: 'File missing', error: 'Could not load' };
+      const labels = { loading: 'Reading…', thumbs: 'Generating previews…', proxying: 'Converting for editing', downloading: 'Receiving from host', waiting: 'Waiting for the file from the session…', missing: 'File missing', error: 'Could not load' };
       const st = C.h(`<div class="media-status ${r.status === 'missing' || r.status === 'error' ? 'media-missing' : ''}"><div>${labels[r.status] || r.status}${r.progress && r.status !== 'missing' ? ' ' + Math.round(r.progress * 100) + '%' : ''}${r.status === 'missing' ? '<br><button class="btn" style="height:24px;margin-top:6px;font-size:11px" data-relink>Relink…</button>' : ''}</div></div>`);
       const rl = st.querySelector('[data-relink]'); if (rl) rl.onclick = (e) => { e.stopPropagation(); C.relinkMedia(m); };
       th.appendChild(st);
@@ -178,7 +178,7 @@
     panel.appendChild(C.h('<h4>Animated styles</h4>'));
     const sg = C.h('<div class="card-grid"></div>');
     C.textFX.STYLES.forEach((p) => {
-      const card = C.h(`<div class="card" draggable="true"><div class="card-art"><div class="text-preset" style="${p.css}">${C.esc(p.text.content.split('\n')[0])}</div></div><div class="card-label">${p.name}</div></div>`);
+      const card = C.h(`<div class="card" draggable="true"><div class="card-art"><div class="text-preset" style="${p.css}">${C.esc(p.text.content.split('\n')[0].replace(/\*/g, ''))}</div></div><div class="card-label">${p.name}</div></div>`);
       card.onclick = () => C.act('Add text', () => { const c = C.ops.addText(p); C.select([c.id]); });
       card.addEventListener('dragstart', (e) => e.dataTransfer.setData('application/x-cutroom-text', JSON.stringify(p)));
       sg.appendChild(card);
@@ -187,7 +187,7 @@
     panel.appendChild(C.h('<h4>Basic presets</h4>'));
     const grid = C.h('<div class="card-grid"></div>');
     C.TEXT_PRESETS.forEach((p) => {
-      const card = C.h(`<div class="card" draggable="true"><div class="card-art"><div class="text-preset" style="${p.css}">${C.esc(p.text.content.split('\n')[0])}</div></div><div class="card-label">${p.name}</div></div>`);
+      const card = C.h(`<div class="card" draggable="true"><div class="card-art"><div class="text-preset" style="${p.css}">${C.esc(p.text.content.split('\n')[0].replace(/\*/g, ''))}</div></div><div class="card-label">${p.name}</div></div>`);
       card.onclick = () => C.act('Add text', () => { const c = C.ops.addText(p); C.select([c.id]); });
       card.addEventListener('dragstart', (e) => e.dataTransfer.setData('application/x-cutroom-text', JSON.stringify(p)));
       grid.appendChild(card);

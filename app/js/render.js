@@ -155,13 +155,14 @@
     const apply = (type, k /* 0 = hidden, 1 = shown */) => {
       if (type.startsWith('sl-')) { const sd = C.SLIDE_SIDES.find((x) => x[0] === type.slice(3)); if (sd) { (s.slides = s.slides || []).push([sd[2], sd[3], slideAmt(k, c.anim.feel)]); if (c.anim.slideFade) s.alpha *= C.clamp(k * 1.6, 0, 1); } return; }
       const e = C.ease.out(k), inv = 1 - e;
+      const sm = 1 - Math.pow(1 - k, 5), sinv = 1 - sm, sa = Math.min(1, sm * 1.5); // smooth (quint) glide for the slides
       switch (type) {
         case 'fade': s.alpha *= k; break;
         case 'pop': s.scale *= type === 'pop' ? Math.max(0.01, C.ease.outBack(k) * 1) : 1; s.alpha *= Math.min(1, k * 2); break;
-        case 'slideUp': s.dy += inv * 0.18; s.alpha *= k; break;
-        case 'slideDown': s.dy -= inv * 0.18; s.alpha *= k; break;
-        case 'slideLeft': s.dx += inv * 0.25; s.alpha *= k; break;
-        case 'slideRight': s.dx -= inv * 0.25; s.alpha *= k; break;
+        case 'slideUp': s.dy += sinv * 0.18; s.alpha *= sa; break;
+        case 'slideDown': s.dy -= sinv * 0.18; s.alpha *= sa; break;
+        case 'slideLeft': s.dx += sinv * 0.25; s.alpha *= sa; break;
+        case 'slideRight': s.dx -= sinv * 0.25; s.alpha *= sa; break;
         case 'zoomIn': s.scale *= 0.6 + 0.4 * e; s.alpha *= k; break;
         case 'zoomOut': s.scale *= 1.5 - 0.5 * e; s.alpha *= k; break;
         case 'spin': s.rot += inv * -180; s.scale *= Math.max(0.01, e); break;
@@ -173,10 +174,11 @@
     if (c.anim.out && c.anim.out !== 'none' && local > c.duration - ad) {
       let type = c.anim.out;
       const k = C.clamp((c.duration - local) / ad, 0, 1);
-      if (type === 'slideLeft') { s.dx -= (1 - C.ease.out(k)) * 0.25; s.alpha *= k; }
-      else if (type === 'slideRight') { s.dx += (1 - C.ease.out(k)) * 0.25; s.alpha *= k; }
-      else if (type === 'slideUp') { s.dy -= (1 - C.ease.out(k)) * 0.18; s.alpha *= k; }
-      else if (type === 'slideDown') { s.dy += (1 - C.ease.out(k)) * 0.18; s.alpha *= k; }
+      const sm = 1 - Math.pow(1 - k, 5), sa = Math.min(1, sm * 1.5);
+      if (type === 'slideLeft') { s.dx -= (1 - sm) * 0.25; s.alpha *= sa; }
+      else if (type === 'slideRight') { s.dx += (1 - sm) * 0.25; s.alpha *= sa; }
+      else if (type === 'slideUp') { s.dy -= (1 - sm) * 0.18; s.alpha *= sa; }
+      else if (type === 'slideDown') { s.dy += (1 - sm) * 0.18; s.alpha *= sa; }
       else if (type === 'pop') { s.scale *= Math.max(0.01, C.ease.out(k)); s.alpha *= k; }
       else apply(type, k);
     }
@@ -196,18 +198,15 @@
     return { w: mw * r, h: mh * r };
   };
 
-  function textFont(tx, px) {
-    return `${tx.italic ? 'italic ' : ''}${tx.bold ? '700' : '400'} ${px}px "${tx.font}", "Segoe UI Emoji", "Segoe UI", Arial, sans-serif`;
-  }
-  function textLines(tx) { const s = tx.uppercase ? tx.content.toUpperCase() : tx.content; return s.split('\n'); }
+  // text size + lines (auto-wrap, case and *highlight* markup are worked out by C.textFX.layout)
   function measureText(ctx, c, W, H) {
     const tx = c.text; const px = tx.size * (Math.min(W, H) / 1080);
-    ctx.save(); ctx.font = textFont(tx, px); try { ctx.letterSpacing = (tx.letterSpacing * px / 100) + 'px'; } catch (_) {}
-    const lines = textLines(tx);
-    let w = 0; for (const l of lines) w = Math.max(w, ctx.measureText(l || ' ').width);
+    ctx.save(); ctx.font = C.textFX.font(tx, px); try { ctx.letterSpacing = (tx.letterSpacing * px / 100) + 'px'; } catch (_) {}
+    const L = C.textFX.layout(ctx, tx, px, tx.wrap > 0 ? (tx.wrap / 100) * W : 0);
+    let w = 0; for (const l of L.lines) w = Math.max(w, ctx.measureText(l || ' ').width);
     ctx.restore();
-    const pad = tx.bgOpacity > 0 ? px * 0.35 : 0;
-    return { w: w + pad * 2, h: lines.length * px * tx.lineHeight + pad * 2, px, lines, pad };
+    const pad = tx.bgOpacity > 0 ? px * ((tx.bgPad ?? 35) / 100) : 0;
+    return { w: w + pad * 2, h: L.lines.length * px * tx.lineHeight + pad * 2, px, lines: L.lines, rich: L.rich, hasHl: L.hasHl, pad };
   }
 
   function drawText(ctx, c, W, H, chars, local = 0) {

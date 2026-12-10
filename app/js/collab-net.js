@@ -6,6 +6,9 @@
 (function (C) {
   const N = window.native, K = C.collab;
   const NET = (K.net = { role: null });
+  const PROTO = 2; // must match the hub's PROTO (electron/collab.js)
+  const VERSION_MSG = (who) => `${who || 'The host'} is using a different version of Cutroom. Both of you need the same version — update Cutroom on both computers.`;
+  const deniedErr = (m) => new Error(m.version ? VERSION_MSG(m.hostName) : `${m.hostName || 'The host'} didn't let you in this time`);
   const SIGNAL = () => { try { return localStorage.getItem('cutroom.signal') || 'wss://0.peerjs.com/peerjs'; } catch (_) { return 'wss://0.peerjs.com/peerjs'; } };
   const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' },
     { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turns:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }];
@@ -183,7 +186,8 @@
       receiver(media, async (f) => { if (f.t === 'file') await N.collabRtcMediaSaved(f.id, f.path); });
       const go = async () => {
         if (g.opened) return; g.opened = true;
-        const r = await N.collabRtcOpen(g.name); if (!r.ok) { g.pc && g.pc.close(); return; }
+        const r = await N.collabRtcOpen(g.name, { proto: g.proto, was: g.was });
+        if (!r.ok) { if (r.version) { let me = 'The host'; try { me = localStorage.getItem('cutroom.name') || me; } catch (_) {} try { framer(ctl, () => {})(JSON.stringify({ t: 'denied', version: true, hostName: me })); } catch (_) {} } setTimeout(() => { try { g.pc && g.pc.close(); } catch (_) {} }, 800); return; }
         g.vid = r.id; guests.set(g.vid, g); g.send = framer(ctl, (s2) => N.collabRtcIn(g.vid, s2));
         const pre = (early.get(g.vid) || []).concat(g.pendingOut || []); early.delete(g.vid); g.pendingOut = null; pre.forEach((x) => g.send(x));
       };
@@ -195,7 +199,7 @@
         const t = tunnels.get(m.src);
         if (m.payload.tun === 'hello') { let h; try { h = await open(hostKey, m.payload.box); } catch (_) { return; }
           if (t) { t.ctl.close(); } const ctl = tunnel(hostSig, m.src, 'ctl', hostKey), media = tunnel(hostSig, m.src, 'media', hostKey);
-          tunnels.set(m.src, { ctl, media }); const g = { pc: { close: () => { ctl.close(); media.close(); tunnels.delete(m.src); hostSig && hostSig.send('CANDIDATE', m.src, { tun: 'bye' }); } }, name: h.name, tunneled: true };
+          tunnels.set(m.src, { ctl, media }); const g = { pc: { close: () => { ctl.close(); media.close(); tunnels.delete(m.src); hostSig && hostSig.send('CANDIDATE', m.src, { tun: 'bye' }); } }, name: h.name, proto: h.proto, was: h.was, tunneled: true };
           await attach(g, ctl, media)(); return; }
         if (m.payload.tun === 'bye' && t) { t.ctl.close(); t.media.close(); tunnels.delete(m.src); return; }
         if (t && t[m.payload.tun]) t[m.payload.tun].deliver(m.payload.box);
@@ -206,7 +210,7 @@
       if (offer.status) { let me = 'Host'; try { me = localStorage.getItem('cutroom.name') || me; } catch (_) {} hostSig.send('ANSWER', m.src, { st: await seal(hostKey, { host: me, session: C.project.name, peers: K.peers().length + 1, approve: !!(K.approveOn && K.approveOn()) }) }); return; }
       if (offer.probe) return;
       const pc = new RTCPeerConnection({ iceServers: ICE });
-      const g = { pc, name: offer.name };
+      const g = { pc, name: offer.name, proto: offer.proto, was: offer.was };
       const chans = {};
       pc.ondatachannel = (ev) => {
         chans[ev.channel.label] = ev.channel;
@@ -236,22 +240,24 @@
   let gs = null; // { pc, ctl, media, send }
   NET.isGuest = () => NET.role === 'guest' && !!gs;
   NET.send = (m) => { if (gs && gs.send) gs.send(JSON.stringify(m)); };
-  NET.join = async (code, name) => {
+  NET.join = async (code, name, o = {}) => {
     const c = clean(code); const rm = c.slice(0, 6), sec = c.slice(6);
+    if (!o.rejoin) NET._left = false;
+    const hello = { name, proto: PROTO, was: o.was || undefined };
     const key = await keyFor(rm, sec);
     let sig;
-    try { sig = await signal('cutroom-g-' + rnd(10).toLowerCase()); } catch (e) { C.toast('Could not connect to the internet session: ' + e.message, 'err', 6000); return false; }
+    try { sig = await signal('cutroom-g-' + rnd(10).toLowerCase()); } catch (e) { if (!o.rejoin) C.toast('Could not connect to the internet session: ' + e.message, 'err', 6000); return false; }
     const pc = new RTCPeerConnection({ iceServers: ICE });
     const ctl = pc.createDataChannel('ctl', { ordered: true }), media = pc.createDataChannel('media', { ordered: true }); media._pc = pc;
     const g = { pc, ctl, media };
     const welcome = new Promise((res, rej) => {
       let to = setTimeout(() => rej(new Error("the host didn't answer — check the code, and that they still have the session open")), 30000);
-      g.onFirst = (m) => { if (m.t === 'welcome') { clearTimeout(to); res(m); } };
+      g.onFirst = (m) => { if (m.t === 'welcome') { clearTimeout(to); if (m.proto !== PROTO) { const e = new Error(VERSION_MSG(m.hostName)); e.version = true; rej(e); } else res(m); } };
       g.waitHost = (m) => { clearTimeout(to); to = setTimeout(() => rej(new Error(`${m.hostName || 'The host'} didn't let you in in time`)), 125000); NET.onWaiting && NET.onWaiting(m.hostName || 'The host'); };
       g.fail = (e) => { clearTimeout(to); rej(e); };
     });
-    ctl.onopen = () => { g.send = framer(ctl, (s) => { let m; try { m = JSON.parse(s); } catch (_) { return; } if (g.onFirst && m.t === 'waiting') { g.waitHost(m); return; } if (g.onFirst && m.t === 'denied') { g.fail(new Error(`${m.hostName || 'The host'} didn't let you in this time`)); return; } if (g.onFirst && m.t === 'welcome') { const f = g.onFirst; g.onFirst = null; f(m); return; } K.dispatch(m); }); };
-    ctl.onclose = () => { if (gs === g) { gs = null; NET.role = null; if (K.mode === 'guest') K.dispatch({ t: 'end' }); } };
+    ctl.onopen = () => { g.send = framer(ctl, (s) => { let m; try { m = JSON.parse(s); } catch (_) { return; } if (g.onFirst && m.t === 'waiting') { g.waitHost(m); return; } if (g.onFirst && m.t === 'denied') { const e = deniedErr(m); e.version = !!m.version; g.fail(e); return; } if (g.onFirst && m.t === 'welcome') { const f = g.onFirst; g.onFirst = null; f(m); return; } K.dispatch(m); }); };
+    ctl.onclose = () => { if (gs === g) { gs = null; NET.role = null; dropWaiters(); if (K.mode === 'guest') lostHost(c, name); } };
     pc.onconnectionstatechange = () => { dbg('guest pc', pc.connectionState); if (pc.connectionState === 'failed') { g.fail && g.fail(new Error("couldn't connect directly — one of the networks is blocking it")); if (gs === g) ctl.onclose(); } };
     receiver(media, (f) => { const w = NET._waiters.get(f.id); if (w) { NET._waiters.delete(f.id); w.res(f.path); } });
     media.addEventListener('message', (e) => { if (typeof e.data === 'string') { const m = JSON.parse(e.data); if (m.t === 'missing') { const w = NET._waiters.get(m.id); if (w) { NET._waiters.delete(m.id); w.res(null); } } } });
@@ -265,28 +271,49 @@
       sig.onclose = () => tctl.close();
       receiver(tmedia, (f) => { const w = NET._waiters.get(f.id); if (w) { NET._waiters.delete(f.id); w.res(f.path); } });
       tmedia.addEventListener('message', (e) => { if (typeof e.data === 'string') { const m = JSON.parse(e.data); if (m.t === 'missing') { const w = NET._waiters.get(m.id); if (w) { NET._waiters.delete(m.id); w.res(null); } } } });
-      tctl.onclose = () => { if (gs === g) { gs = null; NET.role = null; if (K.mode === 'guest') K.dispatch({ t: 'end' }); } };
-      g.send = framer(tctl, (s2) => { let m; try { m = JSON.parse(s2); } catch (_) { return; } if (g.onFirst && m.t === 'waiting') { g.waitHost(m); return; } if (g.onFirst && m.t === 'denied') { g.fail(new Error(`${m.hostName || 'The host'} didn't let you in this time`)); return; } if (g.onFirst && m.t === 'welcome') { const f = g.onFirst; g.onFirst = null; f(m); return; } K.dispatch(m); });
-      sig.send('CANDIDATE', hostIdOf(rm), { tun: 'hello', box: await seal(key, { name }) });
+      tctl.onclose = () => { if (gs === g) { gs = null; NET.role = null; dropWaiters(); if (K.mode === 'guest') lostHost(c, name); } };
+      g.send = framer(tctl, (s2) => { let m; try { m = JSON.parse(s2); } catch (_) { return; } if (g.onFirst && m.t === 'waiting') { g.waitHost(m); return; } if (g.onFirst && m.t === 'denied') { const e = deniedErr(m); e.version = !!m.version; g.fail(e); return; } if (g.onFirst && m.t === 'welcome') { const f = g.onFirst; g.onFirst = null; f(m); return; } K.dispatch(m); });
+      sig.send('CANDIDATE', hostIdOf(rm), { tun: 'hello', box: await seal(key, hello) });
     };
     ctl.addEventListener('open', () => { g.direct = true; });
     const origFail = g.fail; g.fail = (e) => { if (/connect directly/.test(e.message)) useTunnel(); else origFail(e); };
     try {
-      if (opt('cutroom.forceTunnel')) { sig.send('OFFER', hostIdOf(rm), { box: await seal(key, { probe: true, name }) }); }
+      if (opt('cutroom.forceTunnel')) { sig.send('OFFER', hostIdOf(rm), { box: await seal(key, Object.assign({ probe: true }, hello)) }); }
       else { await pc.setLocalDescription(await pc.createOffer()); await gathered(pc);
-        sig.send('OFFER', hostIdOf(rm), { box: await seal(key, { sdp: pc.localDescription, name }) }); }
+        sig.send('OFFER', hostIdOf(rm), { box: await seal(key, Object.assign({ sdp: pc.localDescription }, hello)) }); }
       g.answered = new Promise((r) => { g._ans = r; });
       const t2 = setTimeout(() => useTunnel(), opt('cutroom.forceTunnel') ? 1500 : 10000);
       const w = await welcome; clearTimeout(t2);
       if (!g.tunneled) sig.close();
       gs = g; NET.role = 'guest'; NET.via = g.tunneled ? 'relay' : 'direct'; dbg('joined via', NET.via);
       if (K.saveStudio) K.saveStudio({ code: fmt(c), host: w.hostName, session: w.sessionName || '', last: Date.now() });
+      NET._me = w.you;
+      if (o.rejoin) { K.dispatch({ t: 'rewelcome', welcome: w }); return true; }
       return K.afterWelcome(w, { hostName: w.hostName, address: 'internet', port: 0, net: true });
     } catch (e) {
       sig.close(); try { pc.close(); } catch (_) {}
-      C.toast('Could not join: ' + e.message, 'err', 6000); return false;
+      if (o.rejoin) return e.version ? 'version' : false;
+      C.toast('Could not join: ' + e.message, 'err', e.version ? 9000 : 6000); return false;
     }
   };
+  // files that were on their way when the link dropped: give up on them (they're fetched again after reconnecting)
+  function dropWaiters() { for (const w of NET._waiters.values()) { try { w.res(null); } catch (_) {} } NET._waiters.clear(); }
+  // the link dropped without the host ending the session (Wi-Fi blip, laptop sleep): keep trying to get back in
+  NET.rejoining = () => !!NET._rejoining;
+  async function lostHost(code, name) {
+    if (NET._rejoining) return; NET._rejoining = true;
+    K.dispatch({ t: 'reconnecting' });
+    const until = Date.now() + 90000; let n = 0, why = 'lost';
+    while (Date.now() < until && K.mode === 'guest' && !NET._left) {
+      await new Promise((r) => setTimeout(r, [1500, 3000, 5000, 8000][Math.min(n++, 3)]));
+      if (K.mode !== 'guest' || NET._left) break;
+      const r = await NET.join(code, name, { rejoin: true, was: NET._me }).catch(() => false);
+      if (r === true) { NET._rejoining = false; return; }
+      if (r === 'version') { why = 'lost'; break; }
+    }
+    NET._rejoining = false;
+    if (K.mode === 'guest' && !NET._left) K.dispatch({ t: 'end', reason: why });
+  }
   NET.status = async (codes, wait = 4000) => {
     const list = codes.map(clean).filter((c) => c.length === 16); if (!list.length) return {};
     let sig; try { sig = await signal('cutroom-p-' + rnd(10).toLowerCase()); } catch (_) { return null; }
@@ -306,5 +333,5 @@
     if (!gs) return false;
     try { await (NET._sendQ = (NET._sendQ || Promise.resolve()).then(() => streamFile(gs.media, { t: 'file', id, ext }, filePath))); return true; } catch (e) { console.warn(e); return false; }
   };
-  NET.leave = () => { NET.stopHost(); if (gs) { const g = gs; gs = null; NET.role = null; try { g.pc.close(); } catch (_) {} } };
+  NET.leave = () => { NET._left = true; NET.stopHost(); if (gs) { const g = gs; gs = null; NET.role = null; try { g.pc.close(); } catch (_) {} } };
 })(window.C);

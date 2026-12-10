@@ -92,6 +92,8 @@
       { label: 'Reset position & size', icon: 'refresh', disabled: !vis, action: () => Q.frame('reset') },
       '-',
       { label: 'Crop…', icon: 'crop', disabled: !vis || c.kind === 'color', action: () => C.crop.start(c) },
+      { label: 'Make a Short…', icon: 'phone', disabled: !(c.kind === 'video' || c.kind === 'image'), action: () => C.shorts.open(c) },
+      { label: 'Fix & enhance…', icon: 'wand', action: () => C.fxTools.open(c) },
       { label: 'Draw a rectangle mask', icon: 'mask', disabled: !vis, action: () => { C.select([c.id], 'set', false); tab('mask'); setTimeout(() => C.easy.armMask(C.getClip(c.id), 'rect'), 60); } },
       { label: 'Draw a circle mask', icon: 'mask', disabled: !vis, action: () => { C.select([c.id], 'set', false); tab('mask'); setTimeout(() => C.easy.armMask(C.getClip(c.id), 'ellipse'), 60); } },
       { label: 'Draw a freeform mask (pen)', icon: 'mask', disabled: !vis, action: () => { C.select([c.id], 'set', false); tab('mask'); setTimeout(() => C.penMask.start(C.getClip(c.id)), 60); } },

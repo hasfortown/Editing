@@ -1,7 +1,52 @@
 ## Download
-Click **Cutroom-Setup-1.19.0.exe** under *Assets* below, then run it. It updates your existing install.
+Click **Cutroom-Setup-1.20.0.exe** under *Assets* below, then run it. It updates your existing install.
 If Windows SmartScreen says "Windows protected your PC", click **More info → Run anyway**.
-**Collaborating?** Everyone in a session should update to 1.15 — internet joining changed and needs it on both computers.
+**Collaborating?** Everyone in a session needs 1.20, because live editing was rebuilt. Cutroom 1.20 tells you if a friend has an older version.
+
+## What's new in 1.20
+
+- **📱 Make a Short:** turn a landscape recording (gameplay + facecam, a stream, a podcast) into a 9:16 Short in seconds. Open it from the **Smart** panel, right-click a clip, the **Clip** menu or **Ctrl+K**.
+  - **6 layouts:** Camera on top, Half & half, Camera at bottom, Camera in a corner, Just crop to vertical, and Fit + blurred background.
+  - **Drag boxes on a real frame of your video:** a teal **Camera** box and an orange **Gameplay** box. Drag a corner to resize, or snap the camera box to a corner. A slider picks which frame you see.
+  - **Live 9:16 preview** shows exactly how the Short will look.
+  - **Apply to all clips from this video** and **switch the project to 9:16**, all in one undo step. Your boxes are remembered for next time.
+- **✍️ Much better text:**
+  - **Text animation gallery** with live previews. Click one to apply it and watch it play.
+    - 14 smooth motions: Smooth rise, Line reveal, Word by word, Word reveal, Letter cascade, Word pop, Cinematic blur, Tracking in, Grow, Slide in, Stretch up, Bounce drop, Typewriter and Decode.
+    - **Masked slide-ups:** text rises from behind an invisible line, like in movie titles.
+    - **Animate by letter, word or line**, and pick the **feel**: Smooth, Soft, Snappy, Bouncy, Elastic or Linear. New ins and outs too: slide up and down, mask reveal, from left or right, blur, grow, tracking and stretch, plus a gentle **float** loop.
+    - **Animate out too** plays a matching exit.
+  - **Highlight words:** select words and click **Highlight words** (or type `*like this*`). They get a highlight colour or a box behind them.
+  - **Font picker** with search, about 110 fonts (only the ones on your computer are shown), recently used fonts, and any font name you type.
+  - **Weight** (Light to Black), **case** (ALL CAPS, lower case, Title Case), **wrap width** so long lines break by themselves, **shadow blur, distance and angle**, and **background padding and roundness**.
+  - **5 new styles:** Smooth rise, Line reveal, Shorts pop, Highlight box and Cinematic.
+  - Clip slide-in and slide-out animations are smoother, and blurred text draws much faster.
+- **🛠️ Fix & enhance** (Smart panel, right-click a clip, or **Ctrl+K**). These tools use the FFmpeg built into Cutroom and work on just the part of the clip you use. Your original file is never changed.
+  - **Stabilize shaky video** (gentle, normal or strong).
+  - **Smooth slow motion**, 2× or 4×, with new in-between frames. It shows roughly how long it will take, and clips after it move along.
+  - **Reverse**, sound included.
+  - **Clean up grainy video**, **Fix flicker** (timelapses and screen recordings) and **Fix interlace lines** (old camcorder and TV recordings).
+  - **Remove a logo or watermark:** draw a box over it on a frame of your video.
+  - **Remove black bars:** finds letterbox and pillarbox bars and crops them off so the picture fills the frame.
+  - **Studio voice** and **Remove hum** for speech, instantly and undoable. They're also in **Audio → Voice effect**.
+  - **Find the best frame** for a thumbnail, and **Save as GIF**.
+  - Choose **Replace the clip** or **New layer above**. A progress bar and **Cancel** are always there. Close the window and it keeps working in the background.
+- **👥 Collaboration, rebuilt to be rock solid:**
+  - **Two people can edit the same clip at the same time.** One moves it while the other changes its opacity, and both changes stay.
+  - **Dragging and sliders never jump back** while you're in a session.
+  - **Undo only takes back your own changes.** It never removes something a friend did since, or a layer someone put clips on.
+  - **Nothing is lost when the connection drops.** Changes you make while reconnecting are sent once you're back.
+  - **Internet sessions now reconnect by themselves** after a Wi-Fi blip, instead of saying the host ended the session.
+  - **Joining keeps your own project safe:** if it has unsaved changes, a copy is saved to **Your previous files** on the home screen before the host's project opens.
+  - **Media is more reliable:**
+    - A file a friend is still sending shows *Waiting for the file…* and appears by itself, instead of a "Download failed" error.
+    - Failed uploads retry by themselves, and interrupted downloads resume where they stopped.
+    - Re-linked files are shared again.
+    - A **↑ %** chip next to **LIVE** shows files you're still sending.
+  - **People list:** no more duplicate names after someone reconnects, and someone whose Wi-Fi died disappears from the list within about 15 seconds.
+  - **End session** no longer hangs.
+  - If two computers have **different Cutroom versions**, you now get a clear message telling you to update both, instead of edits going wrong.
+  - Voice effects on a friend's computer wait for the file to arrive instead of failing.
 
 ## What's new in 1.19
 

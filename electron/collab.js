@@ -68,6 +68,9 @@ function tcpProbe(address, port, timeout = 3000) {
   });
 }
 
+// bump when the live-edit messages change shape: peers on different versions can't edit together
+const PROTO = 2;
+
 function create({ send, userDir, version = '' }) {
   let hub = null;      // when hosting
   let client = null;   // when joined as guest
@@ -96,6 +99,10 @@ function create({ send, userDir, version = '' }) {
       // with "open" on, anyone on the network who can reach this computer joins without a code
       const pinOk = u.searchParams.get('pin') === h.pin;
       if (u.pathname !== '/ws' || (!pinOk && !h.open)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
+      if (+u.searchParams.get('proto') !== PROTO) { socket.write('HTTP/1.1 426 Upgrade Required\r\n\r\n'); socket.destroy(); return; }
+      // a friend reconnecting after a drop: drop the ghost of their old connection first (no "Alex 2")
+      const was = u.searchParams.get('was'); const ghost = was && h.clients.get(was);
+      if (ghost && pinOk) { ghost.silent = true; h.clients.delete(was); try { ghost.ws.terminate(); } catch (_) {} const m = { t: 'left', id: was, name: ghost.name, quiet: true }; broadcast(h, m); send('collab:message', m); }
       wss.handleUpgrade(req, socket, head, (ws) => onGuest(h, ws, u.searchParams.get('name') || 'Guest', pinOk));
     });
     let port = BASE_PORT;
@@ -166,6 +173,10 @@ function create({ send, userDir, version = '' }) {
       const out = { t: 'chat', from: fromId, name: c ? c.name : 'Guest', color: c ? c.color : '#fff', text: String(msg.text || '').slice(0, 500), at: Date.now() };
       broadcast(h, out, fromId);
       if (fromId !== 'host') send('collab:message', out);
+    } else if (msg.t === 'rss' && msg.to && msg.to !== 'host') {
+      // a full re-sync is big: only the guest who asked gets it
+      const c = h.clients.get(msg.to); const out = Object.assign({}, msg, { from: fromId });
+      if (c && c.ready && c.ws.readyState === WebSocket.OPEN) c.ws.send(JSON.stringify(out));
     } else if (['cur', 'react', 'hash', 'rsq', 'rss', 'ping', 'pong'].includes(msg.t)) {
       // live cursors, emoji reactions, consistency checks and re-sync — relayed with the sender's name & colour
       const c = fromId === 'host' ? { name: h.name, color: COLORS[0] } : h.clients.get(fromId);
@@ -184,12 +195,12 @@ function create({ send, userDir, version = '' }) {
     const c = { ws, name: nm, color, ready: false, queue: [], pending: !!h.approve && !trusted }; // reconnecting friends (they hold the session token) skip the lobby
     h.clients.set(id, c);
     const admit = () => {
-      c.pending = false; c.queue = [];
+      c.pending = false; c.queue = []; (h.known || (h.known = new Set())).add(id);
       // ask the host renderer for the current state
       const reqId = crypto.randomBytes(4).toString('hex');
       h.pendingState.set(reqId, (state) => {
         const peers = [{ id: 'host', name: h.name, color: COLORS[0] }, ...[...h.clients].filter(([k, v]) => k !== id && !v.pending).map(([k, v]) => ({ id: k, name: v.name, color: v.color }))];
-        ws.send(JSON.stringify({ t: 'welcome', you: id, yourName: c.name, color, sessionId: h.sessionId, state, peers, hostName: h.name, token: h.pin, version, open: h.open, sessionName: h.sessionName }));
+        ws.send(JSON.stringify({ t: 'welcome', you: id, yourName: c.name, color, sessionId: h.sessionId, state, peers, hostName: h.name, token: h.pin, version, proto: PROTO, open: h.open, sessionName: h.sessionName }));
         c.ready = true;
         for (const q of c.queue) ws.send(q);
         c.queue = [];
@@ -211,8 +222,13 @@ function create({ send, userDir, version = '' }) {
       c.lobbyT = setTimeout(() => decide(false), 120000);
       send('collab:approveReq', id, nm);
     } else admit();
-    ws.on('message', (data) => { if (c.pending) return; let m; try { m = JSON.parse(data.toString()); } catch (_) { return; } hubIncoming(h, id, m); });
+    ws.on('message', (data) => { c.missed = 0; if (c.pending) return; let m; try { m = JSON.parse(data.toString()); } catch (_) { return; } hubIncoming(h, id, m); });
+    // heartbeat: a guest whose Wi-Fi died without saying goodbye is removed after ~15 s (no ghosts in the people list)
+    if (typeof ws.ping === 'function') { c.missed = 0; ws.on('pong', () => { c.missed = 0; }); c.ka = setInterval(() => { if (++c.missed > 3) { try { ws.terminate(); } catch (_) {} return; } try { ws.ping(); } catch (_) {} }, 5000); }
     ws.on('close', () => {
+      clearInterval(c.ka);
+      if (c.silent) return;
+      if (h.clients.get(id) !== c) return;
       h.clients.delete(id);
       if (c.pending) { h.approvals.delete(id); clearTimeout(c.lobbyT); send('collab:approveGone', id); return; }
       const m = { t: 'left', id, name: c.name };
@@ -237,16 +253,23 @@ function create({ send, userDir, version = '' }) {
       if (!p) { res.writeHead(404); return res.end(); }
       try {
         const st = await fsp.stat(p);
-        res.writeHead(200, { 'Content-Length': st.size, 'Content-Type': 'application/octet-stream' });
-        fs.createReadStream(p).pipe(res);
-      } catch (_) { res.writeHead(404); res.end(); }
+        const rg = /^bytes=(\d+)-$/.exec(req.headers.range || '');
+        const from = rg ? Math.min(+rg[1], st.size) : 0;
+        if (from > 0) res.writeHead(206, { 'Content-Length': st.size - from, 'Content-Range': `bytes ${from}-${st.size - 1}/${st.size}`, 'Accept-Ranges': 'bytes', 'Content-Type': 'application/octet-stream' });
+        else res.writeHead(200, { 'Content-Length': st.size, 'Accept-Ranges': 'bytes', 'Content-Type': 'application/octet-stream' });
+        const rs = fs.createReadStream(p, { start: from }); rs.on('error', () => res.destroy()); rs.pipe(res);
+      } catch (_) { res.writeHead(410); res.end(); } // we know this clip but the file is gone on the host
     } else if (req.method === 'PUT' || req.method === 'POST') {
       const ext = (u.searchParams.get('ext') || 'bin').replace(/[^\w]/g, '').slice(0, 8);
       const dest = path.join(h.cacheDir, `${id}.${ext}`);
       const tmp = dest + '.part';
       const out = fs.createWriteStream(tmp);
+      const want = parseInt(req.headers['content-length'] || '0', 10); let got = 0;
+      req.on('data', (d) => { got += d.length; });
+      req.on('aborted', () => { out.destroy(); fsp.rm(tmp, { force: true }).catch(() => {}); });
       req.pipe(out);
       out.on('finish', async () => {
+        if (want && got !== want) { fsp.rm(tmp, { force: true }).catch(() => {}); res.writeHead(400); return res.end('incomplete'); }
         await fsp.rename(tmp, dest).catch(() => {});
         h.media.set(id, dest);
         res.writeHead(200); res.end('ok');
@@ -302,14 +325,14 @@ function create({ send, userDir, version = '' }) {
     return out;
   }
 
-  function connectWs({ address, port, pin, name }) {
+  function connectWs({ address, port, pin, name, was }) {
     return new Promise((resolve) => {
-      const url = `ws://${hostPart(address)}:${port}/ws?pin=${encodeURIComponent(pin || '')}&name=${encodeURIComponent(name)}`;
+      const url = `ws://${hostPart(address)}:${port}/ws?pin=${encodeURIComponent(pin || '')}&name=${encodeURIComponent(name)}&proto=${PROTO}${was ? '&was=' + encodeURIComponent(was) : ''}`;
       let ws; try { ws = new WebSocket(url, { handshakeTimeout: 15000, maxPayload: 256 * 1024 * 1024 }); } catch (e) { return resolve({ ok: false, error: 'Bad address: ' + e.message }); }
       let settled = false, sink = null; const early = [];
       let to = setTimeout(() => fail({ ok: false, error: 'The host did not answer in time' }), 45000);
       const fail = (r) => { if (settled) return; settled = true; clearTimeout(to); try { ws.terminate(); } catch (_) {} resolve(r); };
-      ws.on('unexpected-response', (_q, res) => fail(res.statusCode === 401 ? { ok: false, needPin: true, error: 'This session needs a join code' } : { ok: false, error: 'The host refused the connection (' + res.statusCode + ')' }));
+      ws.on('unexpected-response', (_q, res) => fail(res.statusCode === 401 ? { ok: false, needPin: true, error: 'This session needs a join code' } : res.statusCode === 426 ? { ok: false, version: true, error: 'The host is using a different version of Cutroom. Both of you need the same version — update Cutroom on both computers.' } : { ok: false, error: 'The host refused the connection (' + res.statusCode + ')' }));
       ws.on('error', (e) => fail({ ok: false, error: 'Could not reach the host (' + (e.code || e.message) + ')' }));
       ws.on('close', () => fail({ ok: false, error: 'The host closed the connection' }));
       ws.on('message', (data) => {
@@ -317,6 +340,7 @@ function create({ send, userDir, version = '' }) {
         if (!settled) {
           if (m.t === 'waiting') { clearTimeout(to); to = setTimeout(() => fail({ ok: false, error: 'The host didn’t answer in time' }), 125000); send('collab:joinWaiting', m.hostName || 'The host'); return; }
           if (m.t === 'denied') { fail({ ok: false, denied: true, error: `${m.hostName || 'The host'} didn’t let you in this time` }); return; }
+          if (m.t === 'welcome' && m.proto !== PROTO) { fail({ ok: false, version: true, error: `${m.hostName || 'The host'} is using a different version of Cutroom (${m.version || 'older'}). Both of you need the same version — update Cutroom on both computers.` }); return; }
           if (m.t === 'welcome') { settled = true; clearTimeout(to); ws.setSink = (f) => { sink = f; early.splice(0).forEach(f); }; resolve({ ok: true, ws, welcome: m }); } return;
         }
         if (sink) sink(m); else early.push(m);
@@ -344,10 +368,10 @@ function create({ send, userDir, version = '' }) {
       await new Promise((s) => setTimeout(s, 1500));
       if (client !== cl || cl.leaving) return;
       const info = await httpInfo(cl.address, cl.port, 5000); if (!info) continue;
-      const r = await connectWs({ address: cl.address, port: cl.port, pin: cl.pin, name: cl.name });
+      const r = await connectWs({ address: cl.address, port: cl.port, pin: cl.pin, name: cl.name, was: cl.id });
       if (client !== cl || cl.leaving) { if (r.ok) try { r.ws.close(); } catch (_) {} return; }
-      if (r.ok) { cl.ws = r.ws; cl.ended = false; cl.pin = r.welcome.token || cl.pin; attach(cl); send('collab:message', { t: 'rewelcome', welcome: r.welcome }); return; }
-      if (r.needPin) break;
+      if (r.ok) { cl.id = r.welcome.you; cl.ws = r.ws; cl.ended = false; cl.pin = r.welcome.token || cl.pin; attach(cl); send('collab:message', { t: 'rewelcome', welcome: r.welcome }); return; }
+      if (r.needPin || r.version) break;
     }
     if (client === cl && !cl.leaving) { client = null; send('collab:message', { t: 'end', reason: 'lost' }); }
   }
@@ -359,7 +383,7 @@ function create({ send, userDir, version = '' }) {
     if (!info.open && !pin) return { ok: false, needPin: true, info, error: 'This session needs a join code' };
     const r = await connectWs({ address, port: info.port, pin, name });
     if (!r.ok) return Object.assign(r, { info });
-    const cl = { ws: r.ws, address, port: info.port, pin: r.welcome.token || pin, name: r.welcome.yourName || name, sessionId: r.welcome.sessionId, cacheDir: path.join(userDir, 'collab', r.welcome.sessionId) };
+    const cl = { ws: r.ws, id: r.welcome.you, address, port: info.port, pin: r.welcome.token || pin, name: r.welcome.yourName || name, sessionId: r.welcome.sessionId, cacheDir: path.join(userDir, 'collab', r.welcome.sessionId) };
     fs.mkdirSync(cl.cacheDir, { recursive: true });
     client = cl; attach(cl);
     return { ok: true, welcome: r.welcome, info };
@@ -370,20 +394,34 @@ function create({ send, userDir, version = '' }) {
     if (!client) return Promise.resolve({ ok: false, error: 'Not connected' });
     const dest = path.join(client.cacheDir, `${id}.${(ext || 'bin').replace(/[^\w]/g, '')}`);
     if (fs.existsSync(dest)) return Promise.resolve({ ok: true, path: dest });
+    const tmp = dest + '.part';
     const deadline = Date.now() + 10 * 60 * 1000;
+    let lastProg = 0;
+    // one try: resumes a half-finished download, gives up on a stalled link after 30 s, and checks the size
     const attempt = () => new Promise((resolve) => {
-      const req = http.get({ host: client.address, port: client.port, path: `/media/${id}?pin=${client.pin}` }, (res) => {
-        if (res.statusCode !== 200) { res.resume(); return resolve({ retry: true }); }
-        const total = parseInt(res.headers['content-length'] || '0', 10);
-        let got = 0;
-        const tmp = dest + '.part';
-        const out = fs.createWriteStream(tmp);
-        res.on('data', (d) => { got += d.length; if (total) send('collab:fetchProgress', id, got / total); });
+      const cl = client; if (!cl) return resolve({ ok: false, error: 'Disconnected' });
+      let have = 0; try { have = fs.statSync(tmp).size; } catch (_) {}
+      let done = false; const fin = (r) => { if (!done) { done = true; resolve(r); } };
+      const req = http.get({ host: cl.address, port: cl.port, path: `/media/${id}?pin=${cl.pin}`, headers: have ? { Range: `bytes=${have}-` } : {} }, (res) => {
+        if (res.statusCode === 410) { res.resume(); return fin({ ok: false, missing: true, error: 'The host doesn’t have this file any more' }); }
+        if (res.statusCode !== 200 && res.statusCode !== 206) { res.resume(); return fin({ retry: true }); }
+        const resumed = res.statusCode === 206; if (!resumed) have = 0;
+        const total = resumed ? parseInt((/\/(\d+)$/.exec(res.headers['content-range'] || '') || [])[1] || '0', 10) : parseInt(res.headers['content-length'] || '0', 10);
+        let got = have;
+        const out = fs.createWriteStream(tmp, { flags: resumed ? 'a' : 'w' });
+        res.on('data', (d) => { got += d.length; const now = Date.now(); if (total && now - lastProg > 150) { lastProg = now; send('collab:fetchProgress', id, got / total); } });
+        res.on('aborted', () => { out.end(); fin({ retry: true }); });
+        res.on('error', () => { out.end(); fin({ retry: true }); });
         res.pipe(out);
-        out.on('finish', () => { fs.rename(tmp, dest, (e) => resolve(e ? { ok: false, error: String(e) } : { ok: true, path: dest })); });
-        out.on('error', (e) => resolve({ ok: false, error: String(e) }));
+        out.on('finish', () => {
+          if (done) return;
+          if (total && got < total) return fin({ retry: true });
+          fs.rename(tmp, dest, (e) => fin(e ? { ok: false, error: String(e) } : { ok: true, path: dest }));
+        });
+        out.on('error', (e) => fin({ ok: false, error: String(e) }));
       });
-      req.on('error', () => resolve({ retry: true }));
+      req.setTimeout(30000, () => { req.destroy(); fin({ retry: true }); });
+      req.on('error', () => fin({ retry: true }));
     });
     return (async () => {
       while (Date.now() < deadline) {
@@ -400,9 +438,14 @@ function create({ send, userDir, version = '' }) {
     if (!client) return Promise.resolve(false);
     return new Promise((resolve) => {
       let size = 0; try { size = fs.statSync(filePath).size; } catch (_) { return resolve(false); }
-      const req = http.request({ host: client.address, port: client.port, method: 'PUT', path: `/media/${id}?pin=${client.pin}&ext=${encodeURIComponent(ext || 'bin')}`, headers: { 'Content-Length': size } }, (res) => { res.resume(); resolve(res.statusCode === 200); });
-      req.on('error', () => resolve(false));
-      fs.createReadStream(filePath).pipe(req);
+      let done = false; const fin = (v) => { if (!done) { done = true; resolve(v); } };
+      const req = http.request({ host: client.address, port: client.port, method: 'PUT', path: `/media/${id}?pin=${client.pin}&ext=${encodeURIComponent(ext || 'bin')}`, headers: { 'Content-Length': size } }, (res) => { res.resume(); fin(res.statusCode === 200); });
+      req.setTimeout(60000, () => { req.destroy(); fin(false); });
+      req.on('error', () => fin(false));
+      let sentB = 0, lastP = 0; const rs = fs.createReadStream(filePath);
+      rs.on('data', (d) => { sentB += d.length; const now = Date.now(); if (now - lastP > 200) { lastP = now; send('collab:uploadProgress', id, sentB / size); } });
+      rs.on('error', () => { req.destroy(); fin(false); });
+      rs.pipe(req);
     });
   }
 
@@ -417,8 +460,11 @@ function create({ send, userDir, version = '' }) {
       clearInterval(h.beaconTimer);
       try { h.beacon && h.beacon.close(); } catch (_) {}
       for (const c of h.clients.values()) { try { c.ws.send(JSON.stringify({ t: 'end' })); c.ws.close(); } catch (_) {} }
+      for (const c of h.clients.values()) clearInterval(c.ka);
       try { h.wss.close(); } catch (_) {}
-      await new Promise((r) => h.server.close(() => r()));
+      // a download in progress must not keep "End session" waiting
+      setTimeout(() => { for (const c of h.clients.values()) { try { c.ws.terminate(); } catch (_) {} } try { h.server.closeAllConnections(); } catch (_) {} }, 400);
+      await Promise.race([new Promise((r) => h.server.close(() => r())), new Promise((r) => setTimeout(r, 1500))]);
     }
     if (client) { const c = client; c.leaving = true; clearInterval(c.ka); client = null; try { c.ws.close(); } catch (_) {} }
     return true;
@@ -449,11 +495,14 @@ function create({ send, userDir, version = '' }) {
   // An internet guest is a "virtual" client of the hub: same welcome / ordering / broadcast logic as LAN guests.
   const EventEmitter = require('events');
   const virt = new Map();
-  function rtcOpen(name) {
+  function rtcOpen(name, o = {}) {
     if (!hub) return { ok: false, error: 'Not hosting' };
+    if (+o.proto !== PROTO) return { ok: false, version: true, error: 'different version' };
+    const was = o.was ? String(o.was) : '', ghost = was && hub.clients.get(was);
+    if (ghost) { ghost.silent = true; hub.clients.delete(was); try { ghost.ws.terminate(); } catch (_) {} const m = { t: 'left', id: was, name: ghost.name, quiet: true }; broadcast(hub, m); send('collab:message', m); }
     const ee = new EventEmitter(); let vid = null;
     const ws = { readyState: 1, send: (s) => { if (vid && ws.readyState === 1) send('collab:rtcOut', vid, String(s)); }, close: () => { if (ws.readyState === 3) return; ws.readyState = 3; if (vid) { send('collab:rtcKill', vid); if (virt.delete(vid)) ee.emit('close'); } }, terminate: () => ws.close(), on: (e, f) => ee.on(e, f) };
-    vid = onGuest(hub, ws, String(name || 'Guest'));
+    vid = onGuest(hub, ws, String(name || 'Guest'), !!(was && hub.known && hub.known.has(was)));
     virt.set(vid, ee);
     return { ok: true, id: vid };
   }
@@ -473,7 +522,7 @@ function create({ send, userDir, version = '' }) {
     addresses: async () => { await refreshPrimary(); return lanAddresses(); },
     ping: (address, port) => findServer(address, port ? +port : 0),
     provideState: (reqId, state) => { if (!hub) return; const f = hub.pendingState.get(reqId); if (f) { hub.pendingState.delete(reqId); f(state); } },
-    registerMedia: (id, p) => { if (hub && p) hub.media.set(id, p); },
+    registerMedia: (id, p) => { if (!hub || !p) return; const old = hub.media.get(id); hub.media.set(id, p); if (old && old !== p) broadcast(hub, { t: 'media', id }); },
     info: () => ({ hosting: !!hub, joined: !!client, port: hub ? hub.port : null, pin: hub ? hub.pin : null, open: hub ? hub.open : null, addresses: lanAddresses(), peers: hub ? hub.clients.size : null, reconnecting: false }),
   };
 }
