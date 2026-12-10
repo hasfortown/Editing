@@ -119,6 +119,9 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
     execFileSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=640x268:rate=30:duration=2', '-vf', 'pad=640:360:0:46:black', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', boxed]);
     const bars = await A.page.evaluate((p) => window.native.fxRun({ id: 'smoke-bars', recipe: 'cropdetect', src: p, start: 0, dur: 2 }), boxed);
     check('black bar detection', bars.ok && bars.crop && Math.abs(bars.crop.y - 46 / 360) < 0.02 && Math.abs(bars.crop.h - 268 / 360) < 0.02, bars);
+    // keep the session part below the same as before: drop the processed copies (unused after the undos)
+    const dropped = await A.page.evaluate(() => { let n = 0; C.act('Tidy media', () => { const used = new Set(C.allClips().map((c) => c.mediaId)); for (const id of Object.keys(C.project.media)) if (!used.has(id) && /processed/i.test(C.mediaPath(C.project.media[id]) || '')) { delete C.project.media[id]; n++; } }); return n; });
+    note('processed copies removed before the session test', dropped);
 
     await A.page.evaluate(() => C.act('t', () => { const c = C.ops.addText(null, 0.5); c.text.content = 'Hello from Windows'; }));
     const hosted = await A.page.evaluate(() => C.collab.host('Alex'));
