@@ -1,10 +1,15 @@
 name: Windows test
 
-# Runs the two-window Windows check on work-in-progress branches, without publishing anything.
+# Runs the two-window Windows check on work-in-progress branches. When it passes and the version is
+# newer than the latest release, a "Coming soon" pre-release shows what the next version brings.
 on:
   push:
     branches: ['wip-*']
   workflow_dispatch:
+
+# write access is only used to keep the "Coming soon" pre-release up to date
+permissions:
+  contents: write
 
 jobs:
   test:
@@ -32,7 +37,11 @@ jobs:
         timeout-minutes: 5
         run: node tests/broker-probe.js
 
-      - name: Windows test — Wi-Fi sessions, joining by IP, reconnect, firewall, audio tracks
+      - name: Internet relay never loses an update (a quarter of messages dropped)
+        timeout-minutes: 3
+        run: node tests/relay-check.js
+
+      - name: Windows test — Wi-Fi sessions, joining by IP, reconnect, firewall, audio tracks, curves, presets, updates
         shell: pwsh
         timeout-minutes: 15
         run: |
@@ -46,3 +55,18 @@ jobs:
           netsh advfirewall firewall delete rule name="Cutroom (live sessions)" | Out-Null
           Get-Process electron, ffmpeg -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           exit 0
+
+      - name: Build the installer
+        run: npx electron-builder --win nsis --x64 --publish never
+
+      - name: Installer check — quiet install, file types, Start menu, app starts, update over the top, uninstall
+        shell: pwsh
+        timeout-minutes: 10
+        run: ./tests/installer-check.ps1
+
+      - name: Show the next version as "Coming soon" on GitHub
+        if: success() && github.event_name == 'push'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node build/coming-soon.js tested

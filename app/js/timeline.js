@@ -141,7 +141,7 @@
     el.querySelectorAll('.clip-label svg').forEach((sv) => { sv.style.cssText = 'width:12px;height:12px;flex:none'; });
     if (C.kf.any(c)) {
       const ts = C.kf.times(c);
-      el.insertAdjacentHTML('beforeend', `<div class="kf-row">${ts.map((kt) => `<span class="kf-d" data-kt="${kt}" style="left:${kt * pps}px" data-tip="Keyframe · drag to move"></span>`).join('')}</div>`);
+      el.insertAdjacentHTML('beforeend', `<div class="kf-row">${ts.map((kt) => { const k = C.kf.keysAt(c, kt)[0]; return `<span class="kf-d k-${C.kf.easeKind(k && k.e)}" data-kt="${kt}" style="left:${kt * pps}px" data-tip="Keyframe · drag to move · right-click for curves"></span>`; }).join('')}</div>`);
     }
     // fades
     const fi = c.fadeIn * pps, fo = c.fadeOut * pps;
@@ -409,6 +409,26 @@
     return C.allClips().filter((c) => { const i = order.indexOf(c.trackId); return i >= i0 && i <= i1 && c.start < t1 - 1e-4 && C.clipEnd(c) > t0 + 1e-4; }).map((c) => c.id);
   }
 
+  // right-click a keyframe diamond: curves for every property keyed at that moment
+  function kfMenu(e, c, kt) {
+    if (!c) return;
+    C.select([c.id]); C.engine.seek(c.start + kt);
+    const keys = C.kf.keysAt(c, kt), cur = keys[0] && keys[0].e;
+    const later = keys.filter((k) => { for (const p in c.kf) { const arr = c.kf[p]; if (arr.includes(k)) return arr.indexOf(k) < arr.length - 1; } return false; });
+    const edit = () => {
+      const all = []; for (const p in c.kf) all.push(...c.kf[p].slice(0, -1));
+      const nextT = C.kf.times(c).find((x) => x > kt + 1e-6);
+      const scopes = { time: { label: 'Every property at this moment', keys: later.length ? later : keys } };
+      if (all.length > (later.length || keys.length)) scopes.clip = { label: 'Every keyframe on this clip', keys: all };
+      C.curveEditor.editKeys(c, 'Keyframe curve', scopes, 'time', () => [c.start + kt, c.start + (nextT ?? c.duration)]).then(() => { T.render(); C.inspector && C.inspector.render(true); });
+    };
+    C.menu(e.clientX, e.clientY, [
+      ...C.curveEditor.menuItems(cur, (ez) => C.act('Keyframe curve', () => { for (const k of keys) k.e = ez; }), edit),
+      '-',
+      { label: 'Delete keyframes here', icon: 'trash', action: () => C.act('Delete keyframes', () => C.kf.removeAt(c, kt)) },
+    ]);
+  }
+
   function kfDrag(e, c, el, kt) {
     e.stopPropagation(); e.preventDefault();
     C.select([c.id]); C.engine.seek(c.start + kt);
@@ -659,6 +679,7 @@
     e.preventDefault();
     const ce = e.target.closest('.clip');
     const t = C.snapTime(T.timeAt(e.clientX));
+    if (ce && e.target.classList.contains('kf-d')) return kfMenu(e, C.getClip(ce.dataset.clip), +e.target.dataset.kt);
     if (ce) {
       const c = C.getClip(ce.dataset.clip);
       if (!C.selection.has(c.id)) C.select([c.id]);

@@ -12,6 +12,8 @@
     if (!dock) return;
     dock.classList.toggle('on', on() && C.mode === 'video');
     dock.classList.toggle('reconnecting', !!K.reconnecting); dock.querySelector('.cl-live').lastChild.textContent = K.reconnecting ? 'Reconnecting…' : 'Live';
+    const sy = dock.querySelector('.cl-sync'), guest = K.mode === 'guest' && !K.reconnecting, st = K.sync ? K.sync.state : 'ok';
+    sy.style.display = guest ? '' : 'none'; sy.className = 'cl-sync ' + st; sy.textContent = st === 'ok' ? '✓ In sync' : 'Syncing…'; sy.title = guest && K.healthText ? K.healthText() : ''; sy.onmouseenter = () => { if (K.healthText) sy.title = K.healthText(); };
     if (!on()) { L.follow = null; chat.classList.remove('open'); return; }
     const ps = K.peers();
     dock.querySelector('.cl-people').innerHTML = ps.map((p) => `<button class="cl-av ${L.follow === p.id ? 'following' : ''}" data-id="${p.id}" style="--c:${p.color}" title="${C.esc(p.name)}${p.mode && p.mode !== 'video' ? ' — in ' + C.esc(K.where(p.mode)) : ''} · click to follow">${C.esc(initial(p.name))}${p.mode && p.mode !== 'video' ? '<i>•</i>' : ''}</button>`).join('') || '<span class="cl-wait">Waiting for people…</span>';
@@ -69,7 +71,7 @@
   L.init = () => {
     scratch = document.createElement('canvas').getContext('2d');
     const stage = C.$('#stage'), wrap = C.$('#canvasWrap');
-    dock = C.h(`<div class="cl-dock"><div class="cl-live"><i></i>Live</div><div class="cl-people"></div>
+    dock = C.h(`<div class="cl-dock"><div class="cl-live"><i></i>Live</div><span class="cl-sync" style="display:none"></span><div class="cl-people"></div>
       <div class="cl-reacts">${['👍', '🔥', '😂', '❤️', '👀', '❓'].map((e) => `<button data-e="${e}" title="Send ${e}">${e}</button>`).join('')}</div>
       <button class="cl-chatbtn" title="Chat (Enter)">💬<span>Chat</span><b class="cl-badge"></b></button></div>`);
     chat = C.h(`<div class="cl-chat"><div class="cl-head"><b>Session chat</b><button class="icon-btn" data-x>${C.icon('x')}</button></div><div class="cl-msgs"><div class="hint" style="padding:8px">Messages go to everyone in the session.</div></div><form class="cl-form"><input maxlength="500" placeholder="Message everyone…" spellcheck="true"><button class="btn primary small">Send</button></form></div>`);

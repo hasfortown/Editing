@@ -74,6 +74,9 @@
   };
   A.openProjectPath = async (p, skipConfirm = false) => {
     if (/\.cutphoto$/i.test(p)) { C.home.hide(); C.setMode('photo'); return C.photoPanels.openProjectPath(p); }
+    if (/\.cutanim$/i.test(p)) { C.home.hide(); return C.anim.open(p); }
+    if (/\.cuttheme$/i.test(p)) { try { const o = JSON.parse(await N.readText(p)); if (!C.theme.setLook(o.look || o)) throw new Error('not a theme'); C.toast(`🎨 ${C.esc(o.name || 'Theme')} applied`, 'ok', 1800); } catch (_) { C.toast('That file isn’t a Cutroom theme', 'err', 2200); } return; }
+    if (/\.cutkf$/i.test(p)) { const n = await C.kfTemplates.importText(await N.readText(p)); if (n) C.inspector.render(true); return; }
     if (/\.cutroompack$/i.test(p)) return C.share.openPackage(p);
     if (C.collab.mode !== 'off') { if (!(await C.confirm('Leave live session?', 'Opening another project will disconnect you from the collaboration session.', 'Leave'))) return; await C.collab.leave(); }
     if (!skipConfirm && !(await A.confirmDiscard())) return;
@@ -383,6 +386,9 @@
         { label: 'Keyboard shortcuts', icon: 'keyboard', key: '?', action: () => A.showShortcuts() },
         { label: 'Command palette', icon: 'command', key: 'Ctrl+K', action: () => C.palette.open() },
         { label: 'Open developer tools', icon: 'info', key: 'F12', action: () => {} },
+        '-',
+        { label: 'Check for updates…', icon: 'import', action: () => C.updates.open({ refresh: true }) },
+        { label: "What's new in this version", icon: 'sparkles', action: () => C.updates.whatsNew(true) },
         { label: 'About Cutroom', icon: 'sparkles', action: async () => { const i = await N.info(); C.modal(`<div class="modal-head"><h2>Cutroom</h2><button class="icon-btn" data-close>${C.icon('x')}</button></div><div class="modal-body" style="text-align:center"><img src="icons/logo.svg" style="width:64px;height:64px"><p style="font-size:15px;font-weight:600">Cutroom ${i.version}</p><p class="hint">A fast, clean multi-track video editor.<br>Rendering & encoding powered by FFmpeg ${i.ffmpeg ? '(bundled)' : '(not found)'}.</p></div>`); } },
       ],
     };

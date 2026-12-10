@@ -22,7 +22,7 @@
     const ch = { label, readyState: 'open', bufferedAmount: 0, bufferedAmountLowThreshold: 0, binaryType: 'arraybuffer', onmessage: null, onclose: null,
       addEventListener: (e, f) => (ls[e] = ls[e] || []).push(f), removeEventListener: (e, f) => { ls[e] = (ls[e] || []).filter((x) => x !== f); },
       send: (d) => { if (ch.readyState !== 'open') return; const bin = typeof d !== 'string'; const raw = bin ? b64(d) : d; ch.bufferedAmount += raw.length;
-        out = out.then(async () => { const box = await seal(key, bin ? { b: raw } : { s: raw }); sig.send('CANDIDATE', dst, { tun: label, box }); ch.bufferedAmount -= raw.length; await new Promise((r) => setTimeout(r, 2)); if (ch.bufferedAmount < 1e6) (ls.bufferedamountlow || []).forEach((f) => f()); }); },
+        out = out.then(async () => { const box = await seal(key, bin ? { b: raw } : { s: raw }); sig.send('CANDIDATE', dst, { tun: label, box }); ch.bufferedAmount -= raw.length; await new Promise((r) => setTimeout(r, 2)); if (ch.bufferedAmount < 1e6) (ls.bufferedamountlow || []).forEach((f) => f()); }).catch((e) => console.warn("tunnel send", e)); },
       close: () => { if (ch.readyState === 'closed') return; ch.readyState = 'closed'; ch.onclose && ch.onclose(); },
       deliver: (box) => { inq = inq.then(async () => { const m = await open(key, box); const data = m.b !== undefined ? unb64(m.b).buffer : m.s; const ev = { data }; ch.onmessage && ch.onmessage(ev); (ls.message || []).forEach((f) => f(ev)); }).catch((e) => console.warn('tunnel', e)); } };
     let out = Promise.resolve(), inq = Promise.resolve();
@@ -56,24 +56,62 @@
   function signal(id) {
     const ov = opt('cutroom.signal'); if (ov) return signalPeerJS(id); // tests can point at a PeerJS-protocol stand-in
     return new Promise((resolve, reject) => {
-      const list = brokers(), conns = [], seqOut = {}, streams = new Map(), sn = rnd(8); let settled = 0, opened = false, graceT = null;
-      const s = { on: null, onclose: null, closed: false, id,
+      const list = brokers(), conns = [], seqOut = {}, hist = {}, tails = {}, streams = new Map(), sn = rnd(8); let settled = 0, opened = false, graceT = null;
+      const pub = (dst, text) => { for (const c of conns) if (!c.closed) { try { c.publish(TOPIC(dst), text); } catch (_) {} } };
+      // keep what was sent to each peer for a while, so a message that every broker lost can be sent again
+      const remember = (dst, seq, text) => {
+        const h = (hist[dst] = hist[dst] || { m: new Map(), bytes: 0 }); h.m.set(seq, text); h.bytes += text.length;
+        while (h.bytes > 24e6 && h.m.size > 200) { const [k, v] = h.m.entries().next().value; h.m.delete(k); h.bytes -= v.length; }
+      };
+      // shortly after a burst, say how far we got, so even the very last message going missing is noticed
+      const tail = (dst) => { clearTimeout(tails[dst]); let n = 0; const go = () => { if (s.closed) return; pub(dst, JSON.stringify({ ctl: 'tail', src: id, sn, last: seqOut[dst] })); if (++n < 2) tails[dst] = setTimeout(go, 3500); }; tails[dst] = setTimeout(go, 1200); };
+      const s = { on: null, onclose: null, onloss: null, closed: false, id,
         send: (type, dst, payload) => {
           const seq = (seqOut[dst] = (seqOut[dst] || 0) + 1);
           const text = JSON.stringify({ type, src: id, dst, payload, sn, seq });
           dbg('sig ->', id, type, dst, conns.filter((c) => !c.closed).length + ' brokers');
-          for (const c of conns) if (!c.closed) { try { c.publish(TOPIC(dst), text); } catch (_) {} }
+          remember(dst, seq, text); pub(dst, text); tail(dst);
         },
-        close: () => { s.closed = true; clearTimeout(graceT); conns.forEach((c) => c.close()); } };
-      // put messages from each sender back in order (they can arrive via different brokers)
+        close: () => { s.closed = true; clearTimeout(graceT); Object.values(tails).forEach(clearTimeout); streams.forEach((st) => clearTimeout(st.t)); conns.forEach((c) => c.close()); } };
+      // put messages from each sender back in order (they can arrive via different brokers), and get lost ones sent again
+      const stream = (key) => { let st = streams.get(key); if (!st) { st = { next: 1, buf: new Map(), t: null, tries: 0, hi: 0, fresh: true }; streams.set(key, st); } return st; };
+      const missing = (st) => st.buf.size > 0 || st.hi >= st.next;
+      const flush = (st) => {
+        while (st.buf.has(st.next)) { const x = st.buf.get(st.next); st.buf.delete(st.next); st.next++; st.fresh = false; if (x.type !== 'HEARTBEAT') dbg('sig <-', id, x.type, x.src, x.payload ? Object.keys(x.payload).join(',') : ''); s.on && s.on(x); }
+        if (!missing(st)) { clearTimeout(st.t); st.t = null; st.tries = 0; }
+      };
+      const lowest = (st) => (st.buf.size ? Math.min(...st.buf.keys()) : st.hi + 1);
+      const watch = (st, src, msn) => {
+        if (st.t || !missing(st)) return;
+        const ask = () => {
+          st.t = null; if (s.closed || !missing(st)) { st.tries = 0; return; }
+          // the start of a stream we only just met: earlier messages were for someone before us (e.g. a restarted host)
+          if (st.fresh) { st.fresh = false; st.next = lowest(st); flush(st); return watch(st, src, msn); }
+          if (st.gapAt !== st.next) { st.gapAt = st.next; st.tries = 0; } // progress since last time: a new gap, a fresh set of tries
+          if (++st.tries > 8) { st.tries = 0; st.next = lowest(st); dbg('sig: gave up on a lost message from', src); s.onloss && s.onloss(src); flush(st); return watch(st, src, msn); }
+          // ask for every hole at once
+          const top = Math.max(st.hi, st.buf.size ? Math.max(...st.buf.keys()) : 0), ranges = []; let a = null;
+          for (let q = st.next; q <= top && ranges.length < 64; q++) { if (!st.buf.has(q)) { if (a === null) a = q; } else if (a !== null) { ranges.push([a, q - 1]); a = null; } }
+          if (a !== null && ranges.length < 64) ranges.push([a, top]);
+          pub(src, JSON.stringify({ ctl: 'resend', src: id, sn: msn, ranges }));
+          st.t = setTimeout(ask, 1500);
+        };
+        st.t = setTimeout(ask, st.fresh ? 700 : 500);
+      };
       const deliver = (m) => {
-        const key = m.src + '/' + m.sn; let st = streams.get(key);
-        if (!st) { st = { next: 1, buf: new Map(), t: null }; streams.set(key, st); }
+        const st = stream(m.src + '/' + m.sn);
         if (m.seq < st.next || st.buf.has(m.seq)) return; // a copy from another broker
-        st.buf.set(m.seq, m);
-        const flush = () => { while (st.buf.has(st.next)) { const x = st.buf.get(st.next); st.buf.delete(st.next); st.next++; if (x.type !== 'HEARTBEAT') dbg('sig <-', id, x.type, x.src, x.payload ? Object.keys(x.payload).join(',') : ''); s.on && s.on(x); } };
-        flush();
-        if (st.buf.size && !st.t) st.t = setTimeout(() => { st.t = null; if (st.buf.size) { st.next = Math.min(...st.buf.keys()); flush(); } }, 2500); // a message lost everywhere: skip the gap
+        st.buf.set(m.seq, m); flush(st); watch(st, m.src, m.sn);
+      };
+      const control = (m) => {
+        if (m.ctl === 'resend' && m.sn === sn && Array.isArray(m.ranges)) { // someone missed some of mine
+          const h = hist[m.src]; let gone = 0, n = 0;
+          for (const [from, to] of m.ranges.slice(0, 64)) for (let q = +from; q <= +to && n < 5000; q++, n++) { const t = h && h.m.get(q); if (t) pub(m.src, t); else gone = Math.max(gone, q); }
+          if (gone) pub(m.src, JSON.stringify({ ctl: 'gone', src: id, sn, upto: gone }));
+        } else if (m.ctl === 'tail') { const st = streams.get(m.src + '/' + m.sn); if (st && !st.fresh && m.last >= st.next) { st.hi = Math.max(st.hi, m.last); watch(st, m.src, m.sn); } }
+        else if (m.ctl === 'gone') { const st = streams.get(m.src + '/' + m.sn); if (st && st.next <= m.upto) { // what we already have from before the hole still goes through, in order
+          for (const q of [...st.buf.keys()].filter((q) => q <= m.upto).sort((x, y) => x - y)) if (q >= st.next) { st.next = q; flush(st); }
+          st.next = Math.max(st.next, m.upto + 1); s.onloss && s.onloss(m.src); flush(st); watch(st, m.src, m.sn); } }
       };
       const done = () => { if (opened) return; opened = true; clearTimeout(graceT); NET.brokerState = conns.map((c) => c.url); resolve(s); };
       const fail = () => { if (!opened && settled === list.length && !conns.length) reject(new Error("couldn't reach the connection servers")); };
@@ -82,7 +120,7 @@
           const c = await C.mqtt.connect(url, 'cr-' + rnd(12).toLowerCase(), { timeout: 9000 });
           if (s.closed) { c.close(); return; }
           await c.subscribe(TOPIC(id));
-          c.onmessage = (topic, text) => { let m; try { m = JSON.parse(text); } catch (_) { return; } if (m && m.seq) deliver(m); };
+          c.onmessage = (topic, text) => { let m; try { m = JSON.parse(text); } catch (_) { return; } if (!m || s.closed) return; if (m.ctl) { if (m.src && m.sn) control(m); } else if (m.seq) deliver(m); };
           c.onclose = () => { dbg('broker closed', url); if (!s.closed && conns.every((x) => x.closed)) { s.closed = true; s.onclose && s.onclose(); } };
           conns.push(c); dbg('broker ok', url);
           if (!graceT && !opened) graceT = setTimeout(done, 2500); // give the others a moment so both sides share brokers
@@ -92,6 +130,8 @@
       setTimeout(() => { if (!opened) { if (conns.length) done(); else { reject(new Error("couldn't reach the connection servers")); s.close(); } } }, 14000);
     });
   }
+
+  NET._signal = signal; // for tests
 
   // ---------- older meeting point: PeerJS server protocol (kept for tests / self-hosted servers) ----------
   function signalPeerJS(id) {
@@ -153,14 +193,15 @@
       q = q.then(async () => {
         if (typeof d === 'string') {
           const m = JSON.parse(d);
-          if (m.t === 'end' && cur) { const c = cur; cur = null; onFile(c); return; }
-          if (m.t === 'file') { cur = Object.assign({}, m, { got: 0, path: await N.collabRtcCachePath(m.id, m.ext) }); if (!m.size) { const c = cur; cur = null; onFile(c); } return; }
+          if (m.t === 'end' && cur) { const c = cur; cur = null; if (c.size && c.got !== c.size) c.bad = true; onFile(c); return; }
+          if (m.t === 'file') { if (cur) { const c = cur; cur = null; c.bad = true; onFile(c); } cur = Object.assign({}, m, { got: 0, path: await N.collabRtcCachePath(m.id, m.ext) }); if (!m.size) { const c = cur; cur = null; onFile(c); } return; }
           if (m.t === 'mget' || m.t === 'missing') { NET._onMediaCtl && NET._onMediaCtl(dc, m); return; }
         } else if (cur) { await N.appendBinary(cur.path, d); cur.got += d.byteLength; cur.onProg && cur.onProg(cur.got / (cur.size || 1)); const w = NET._waiters.get(cur.id); if (w && w.prog) w.prog(cur.got / (cur.size || 1)); }
       }).catch((err) => console.warn('media receive', err));
     });
   }
   NET._waiters = new Map();
+  const queued = (dc, job) => { const run = (dc._q || Promise.resolve()).then(job); dc._q = run.catch(() => {}); return run; };
 
   // ================= HOST =================
   const guests = new Map(); // vid -> { pc, ctl, media, send }
@@ -183,7 +224,7 @@
     const tunnels = new Map(); // src -> { ctl, media }
     const attach = (g, ctl, media) => {
       g.ctl = ctl; g.media = media; media._pc = g.pc;
-      receiver(media, async (f) => { if (f.t === 'file') await N.collabRtcMediaSaved(f.id, f.path); });
+      receiver(media, async (f) => { if (f.t === 'file' && !f.bad) await N.collabRtcMediaSaved(f.id, f.path); });
       const go = async () => {
         if (g.opened) return; g.opened = true;
         const r = await N.collabRtcOpen(g.name, { proto: g.proto, was: g.was });
@@ -199,7 +240,7 @@
         const t = tunnels.get(m.src);
         if (m.payload.tun === 'hello') { let h; try { h = await open(hostKey, m.payload.box); } catch (_) { return; }
           if (t) { t.ctl.close(); } const ctl = tunnel(hostSig, m.src, 'ctl', hostKey), media = tunnel(hostSig, m.src, 'media', hostKey);
-          tunnels.set(m.src, { ctl, media }); const g = { pc: { close: () => { ctl.close(); media.close(); tunnels.delete(m.src); hostSig && hostSig.send('CANDIDATE', m.src, { tun: 'bye' }); } }, name: h.name, proto: h.proto, was: h.was, tunneled: true };
+          const g = { pc: { close: () => { ctl.close(); media.close(); tunnels.delete(m.src); hostSig && hostSig.send('CANDIDATE', m.src, { tun: 'bye' }); } }, name: h.name, proto: h.proto, was: h.was, tunneled: true }; tunnels.set(m.src, { ctl, media, g });
           await attach(g, ctl, media)(); return; }
         if (m.payload.tun === 'bye' && t) { t.ctl.close(); t.media.close(); tunnels.delete(m.src); return; }
         if (t && t[m.payload.tun]) t[m.payload.tun].deliver(m.payload.box);
@@ -221,8 +262,10 @@
       hostSig.send('ANSWER', m.src, { box: await seal(hostKey, { sdp: pc.localDescription }) });
     };
     hostSig.onclose = () => { if (NET.role === 'host' && K.mode === 'host') setTimeout(() => NET.role === 'host' && reconnectHost(), 3000); };
+    hostSig.onloss = hostLoss = (src) => { const t = tunnels.get(src); if (t && t.g && t.g.send) t.g.send(JSON.stringify({ t: 'rsplease' })); };
   };
-  async function reconnectHost() { try { const s = await signal(hostIdOf(room)); const on = hostSig.on; hostSig = s; hostSig.on = on; hostSig.onclose = () => setTimeout(() => NET.role === 'host' && reconnectHost(), 3000); } catch (_) { setTimeout(() => NET.role === 'host' && reconnectHost(), 6000); } }
+  let hostLoss = null;
+  async function reconnectHost() { try { const s = await signal(hostIdOf(room)); const on = hostSig.on; hostSig = s; hostSig.on = on; hostSig.onloss = hostLoss; hostSig.onclose = () => setTimeout(() => NET.role === 'host' && reconnectHost(), 3000); } catch (_) { setTimeout(() => NET.role === 'host' && reconnectHost(), 6000); } }
   // hub → internet guest
   const early = new Map(); // messages for a guest that arrive before we've registered them
   N.onCollab('rtcOut', (vid, s) => { const g = guests.get(vid); if (!g) { if (!early.has(vid)) early.set(vid, []); early.get(vid).push(s); return; } if (g.send) g.send(s); else (g.pendingOut = g.pendingOut || []).push(s); });
@@ -232,7 +275,7 @@
     if (m.t !== 'mget') return;
     const p = (await N.collabRtcMediaPath(m.id)) || (C.project.media[m.id] && C.mediaPath(C.project.media[m.id]));
     if (!p || !(await N.exists(p))) { dc.send(JSON.stringify({ t: 'missing', id: m.id })); return; }
-    try { await (NET._sendQ = (NET._sendQ || Promise.resolve()).then(() => streamFile(dc, { t: 'file', id: m.id, ext: m.ext || C.extOf(p) }, p))); } catch (e) { console.warn('send media', e); try { dc.send(JSON.stringify({ t: 'missing', id: m.id })); } catch (_) {} }
+    try { await queued(dc, () => streamFile(dc, { t: 'file', id: m.id, ext: m.ext || C.extOf(p) }, p)); } catch (e) { console.warn('send media', e); try { dc.send(JSON.stringify({ t: 'missing', id: m.id })); } catch (_) {} }
   };
   NET.stopHost = () => { if (hostSig) { hostSig.onclose = null; hostSig.close(); } hostSig = null; for (const g of guests.values()) { try { g.pc.close(); } catch (_) {} } guests.clear(); if (NET.role === 'host') NET.role = null; K.netCode = null; };
 
@@ -259,7 +302,7 @@
     ctl.onopen = () => { g.send = framer(ctl, (s) => { let m; try { m = JSON.parse(s); } catch (_) { return; } if (g.onFirst && m.t === 'waiting') { g.waitHost(m); return; } if (g.onFirst && m.t === 'denied') { const e = deniedErr(m); e.version = !!m.version; g.fail(e); return; } if (g.onFirst && m.t === 'welcome') { const f = g.onFirst; g.onFirst = null; f(m); return; } K.dispatch(m); }); };
     ctl.onclose = () => { if (gs === g) { gs = null; NET.role = null; dropWaiters(); if (K.mode === 'guest') lostHost(c, name); } };
     pc.onconnectionstatechange = () => { dbg('guest pc', pc.connectionState); if (pc.connectionState === 'failed') { g.fail && g.fail(new Error("couldn't connect directly — one of the networks is blocking it")); if (gs === g) ctl.onclose(); } };
-    receiver(media, (f) => { const w = NET._waiters.get(f.id); if (w) { NET._waiters.delete(f.id); w.res(f.path); } });
+    receiver(media, (f) => { const w = NET._waiters.get(f.id); if (w) { NET._waiters.delete(f.id); w.res(f.bad ? null : f.path); } });
     media.addEventListener('message', (e) => { if (typeof e.data === 'string') { const m = JSON.parse(e.data); if (m.t === 'missing') { const w = NET._waiters.get(m.id); if (w) { NET._waiters.delete(m.id); w.res(null); } } } });
     sig.on = async (m) => { if (m.type === 'ANSWER' && m.payload && m.payload.bad) { g.fail && g.fail(new Error("that code isn't right — check it and try again")); return; } if (m.type === 'ANSWER' && m.payload && m.payload.box) { try { const a = await open(key, m.payload.box); await pc.setRemoteDescription(a.sdp); } catch (_) { g.fail && g.fail(new Error('wrong code')); } } else if (m.type === 'EXPIRE') g.fail && g.fail(new Error('no session with that code — check the code')); };
     // plan B: if a direct link isn't up in time, run everything through the (encrypted) signalling server
@@ -269,7 +312,8 @@
       g.ctl = tctl; g.media = tmedia; g.pc = { close: () => { sig.send('CANDIDATE', hostIdOf(rm), { tun: 'bye' }); tctl.close(); tmedia.close(); setTimeout(() => sig.close(), 300); } };
       const prevOn = sig.on; sig.on = (m) => { if (m.type === 'CANDIDATE' && m.payload && m.payload.tun) { if (m.payload.tun === 'bye') { tctl.close(); return; } const ch = m.payload.tun === 'ctl' ? tctl : m.payload.tun === 'media' ? tmedia : null; if (ch) ch.deliver(m.payload.box); return; } prevOn && prevOn(m); };
       sig.onclose = () => tctl.close();
-      receiver(tmedia, (f) => { const w = NET._waiters.get(f.id); if (w) { NET._waiters.delete(f.id); w.res(f.path); } });
+      sig.onloss = () => { if (gs !== g) return; dropWaiters(); K.dispatch({ t: 'rsplease' }); };
+      receiver(tmedia, (f) => { const w = NET._waiters.get(f.id); if (w) { NET._waiters.delete(f.id); w.res(f.bad ? null : f.path); } });
       tmedia.addEventListener('message', (e) => { if (typeof e.data === 'string') { const m = JSON.parse(e.data); if (m.t === 'missing') { const w = NET._waiters.get(m.id); if (w) { NET._waiters.delete(m.id); w.res(null); } } } });
       tctl.onclose = () => { if (gs === g) { gs = null; NET.role = null; dropWaiters(); if (K.mode === 'guest') lostHost(c, name); } };
       g.send = framer(tctl, (s2) => { let m; try { m = JSON.parse(s2); } catch (_) { return; } if (g.onFirst && m.t === 'waiting') { g.waitHost(m); return; } if (g.onFirst && m.t === 'denied') { const e = deniedErr(m); e.version = !!m.version; g.fail(e); return; } if (g.onFirst && m.t === 'welcome') { const f = g.onFirst; g.onFirst = null; f(m); return; } K.dispatch(m); });
@@ -331,7 +375,7 @@
   });
   NET.upload = async (id, filePath, ext) => {
     if (!gs) return false;
-    try { await (NET._sendQ = (NET._sendQ || Promise.resolve()).then(() => streamFile(gs.media, { t: 'file', id, ext }, filePath))); return true; } catch (e) { console.warn(e); return false; }
+    try { await queued(gs.media, () => streamFile(gs.media, { t: 'file', id, ext }, filePath)); return true; } catch (e) { console.warn(e); return false; }
   };
   NET.leave = () => { NET._left = true; NET.stopHost(); if (gs) { const g = gs; gs = null; NET.role = null; try { g.pc.close(); } catch (_) {} } };
 })(window.C);

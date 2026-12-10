@@ -1,7 +1,7 @@
 {
   "name": "cutroom",
   "productName": "Cutroom",
-  "version": "1.20.0",
+  "version": "1.21.0",
   "description": "Cutroom - a fast, clean multi-track video editor",
   "main": "electron/main.js",
   "author": "Cutroom",
@@ -59,6 +59,27 @@
         "ext": "cutphoto",
         "name": "Cutroom Photo",
         "description": "Cutroom photo project",
+        "icon": "build/icon.ico",
+        "role": "Editor"
+      },
+      {
+        "ext": "cutanim",
+        "name": "Cutroom Animation",
+        "description": "Cutroom frame-by-frame animation",
+        "icon": "build/icon.ico",
+        "role": "Editor"
+      },
+      {
+        "ext": "cuttheme",
+        "name": "Cutroom Theme",
+        "description": "Cutroom colour theme",
+        "icon": "build/icon.ico",
+        "role": "Editor"
+      },
+      {
+        "ext": "cutkf",
+        "name": "Cutroom Animation Presets",
+        "description": "Cutroom keyframe presets and curves",
         "icon": "build/icon.ico",
         "role": "Editor"
       }

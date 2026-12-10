@@ -139,7 +139,10 @@
     return [...out];
   };
   C.selectedClips = () => [...C.selection].map(C.getClip).filter(Boolean);
-  C.primary = () => { const s = C.selectedClips(); return s.length ? s[s.length - 1] : null; };
+  // the clip you're working on: for a video with its linked sound, that's the video
+  C.primary = () => { const s = C.selectedClips(); if (!s.length) return null; let p = s[s.length - 1]; if (p.kind === 'audio' && p.group) { const v = s.find((x) => x.group === p.group && x.kind !== 'audio'); if (v) p = v; } return p; };
+  // a selection that is just one picture clip plus its linked sound counts as that one clip
+  C.linkedLead = (sel = C.selectedClips()) => { if (sel.length < 2) return null; const g = sel[0].group; if (!g || sel.some((x) => x.group !== g)) return null; const vis = sel.filter((x) => x.kind !== 'audio'); return vis.length === 1 ? vis[0] : null; };
 
   // ---------- diffs ----------
   // A changed entity travels as a patch {$p: [[path, value] | [path]]} (path = array of keys; arrays are replaced

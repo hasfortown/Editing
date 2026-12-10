@@ -16,7 +16,7 @@
     el = C.h(`<div class="home" id="home">
       <canvas class="home-bg"></canvas>
       <div class="home-inner">
-        <header class="home-top"><div class="home-brand"><img src="icons/logo.svg" alt=""><span>Cutroom</span></div><span class="home-ver" id="homeVer"></span></header>
+        <header class="home-top"><div class="home-brand"><img src="icons/logo.svg" alt=""><span>Cutroom</span></div><span class="home-ver" id="homeVer"></span><span class="home-upd" id="homeUpd"></span></header>
         <div class="home-hero">
           <div class="home-logo"><img src="icons/logo.svg" alt=""></div>
           <h1 class="home-title">${'Cutroom'.split('').map((ch, i) => `<span style="animation-delay:${0.25 + i * 0.06}s">${ch}</span>`).join('')}</h1>
@@ -47,6 +47,7 @@
     document.body.appendChild(el);
     C.fillIcons(el);
     N.info().then((i) => { el.querySelector('#homeVer').textContent = 'v' + i.version; });
+    if (C.updates) C.updates.render();
     try { Hm.tab = localStorage.getItem('cutroom.homeTab') || 'video'; } catch (_) { Hm.tab = 'video'; }
     el.querySelectorAll('.editor-card').forEach((b) => (b.onclick = (e) => {
       if (e.target.closest('[data-go]')) { Hm.hide(); C.setMode(b.dataset.ed); if (b.dataset.ed === 'photo' && !C.photo.doc) setTimeout(() => C.photoPanels.newDialog(), 350); if (b.dataset.ed === 'anim' && !C.anim.doc) setTimeout(() => C.anim.newDialog(), 350); return; }

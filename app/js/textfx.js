@@ -39,7 +39,7 @@
 
   const SCR = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#$%&@*+=?!';
   const rnd = (n) => { const x = Math.sin(n * 91.17 + 7.3) * 43758.5453; return x - Math.floor(x); };
-  const ease = (k, e) => (C.kf.easeFn[e] || C.kf.easeFn.out)(C.clamp(k, 0, 1));
+  const ease = (k, e) => (C.kf.isCurve(e) ? C.kf.ease(e) : C.kf.easeFn.out)(C.clamp(k, 0, 1));
   const backE = (k) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); };
   const EZ = {
     smooth: (k) => 1 - Math.pow(1 - k, 5),

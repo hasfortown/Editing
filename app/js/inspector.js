@@ -11,7 +11,7 @@
       const k = computeKey();
       if (k !== key || (curClip && C.primary() !== curClip)) I.render(true); else refresh();
     });
-    C.on('time', C.throttle(() => { if (C.selection.size === 1) refresh(); }, 90));
+    C.on('time', C.throttle(() => { if (C.selection.size === 1 || C.linkedLead()) refresh(); }, 90));
     C.on('fadeLive', refresh);
     C.on('voiceReady', C.debounce(() => { if (tab === 'audio') I.render(true); }, 150));
     C.on('inspectTab', (t) => { if (t) tab = t; I.render(true); });
@@ -63,7 +63,7 @@
   function prop(parent, c, path, label, o = {}) {
     const local = () => C.UI.playhead - c.start;
     const row = slider(parent, label, () => { const v = C.kf.value(c, path, local()); return v === undefined ? (o.def ?? 0) : v; }, (v) => C.setParam(c, path, o.clamp ? o.clamp(v) : v, local()), o);
-    const btn = C.h(`<button class="kf-btn" data-tip="Keyframe (right-click for easing)">${C.icon('diamond')}</button>`);
+    const btn = C.h(`<button class="kf-btn" data-tip="Keyframe (right-click for curves)">${C.icon('diamond')}</button>`);
     row.insertBefore(btn, row.firstChild); row.classList.add('has-kf');
     const sync = () => { const has = C.kf.has(c, path); btn.classList.toggle('has', has); btn.classList.toggle('on', has && !!C.kf.at(c, path, local())); };
     sync(); refreshers.push(sync);
@@ -74,7 +74,7 @@
     btn.oncontextmenu = (e) => {
       e.preventDefault(); const at = C.kf.at(c, path, local());
       C.menu(e.clientX, e.clientY, [
-        ...C.kf.EASES.map(([v, l]) => ({ label: `Easing: ${l}`, icon: at && at.e === v ? 'check' : null, disabled: !at, action: () => { C.begin(); C.kf.setEase(c, path, local(), v); commit('Keyframe easing'); } })),
+        ...(at ? C.curveEditor.menuItems(at.e, (v) => { C.begin(); at.e = v; commit('Keyframe curve'); C.tl.render(); }, () => { const arr = c.kf[path]; const all = []; for (const p in c.kf) all.push(...c.kf[p].slice(0, -1)); const sc = { key: { label: 'This keyframe', keys: [at] } }; if (arr.length > 2) sc.path = { label: 'Every ' + label + ' keyframe', keys: arr.slice(0, -1) }; if (all.length > 1) sc.clip = { label: 'Every keyframe on this clip', keys: all }; const nx = arr[arr.indexOf(at) + 1]; C.curveEditor.editKeys(c, 'Curve · ' + label, sc, 'key', () => [c.start + at.t, c.start + (nx ? nx.t : c.duration)]).then(() => { refresh(); C.tl.render(); }); }) : [{ label: 'Curves: put the playhead on a keyframe first', disabled: true }]),
         '-', { label: 'Remove all keyframes here', icon: 'trash', disabled: !C.kf.has(c, path), action: () => { C.begin(); C.kf.clear(c, path); commit('Clear keyframes'); refresh(); C.tl.render(); } },
       ]);
     };
@@ -150,7 +150,7 @@
   const secs = { fmt: (v) => v.toFixed(2), unit: 's', parse: (s) => parseFloat(s) };
 
   // ---------- render ----------
-  I.isTab = (t) => tab === t && C.selection.size === 1;
+  I.isTab = (t) => tab === t && (C.selection.size === 1 || !!C.linkedLead());
   I.render = (force) => C.keepFocus(root, () => renderNow(force));
   const renderNow = (force) => {
     const k = computeKey();
@@ -158,8 +158,11 @@
     const prevScroll = root.scrollTop;
     const sameSel = k.split('|')[0] === key.split('|')[0];
     key = k; refreshers = []; root.innerHTML = '';
-    const sel = C.selectedClips();
+    let sel = C.selectedClips();
     if (!sel.length) return renderProject();
+    const lead = C.linkedLead(sel);
+    const linkedAudio = lead ? sel.find((x) => x.kind === 'audio') : null;
+    if (lead) sel = [lead];
     if (sel.length > 1) return renderMulti(sel);
     const c = sel[0];
     const tabs = {
@@ -174,13 +177,14 @@
     if (c.kind !== 'audio' && c.kind !== 'effect') tabs.splice(1, 0, ['effects', 'Effects']);
     if (c.caption && C.captions) tabs.unshift(['captions', 'Captions']);
     if (C.puppet && c.kind !== 'audio' && c.kind !== 'effect') tabs.splice(tabs.findIndex((t) => t[0] === 'anim'), 0, ['puppet', 'Puppet']);
-    if (c.kind === 'video' && !C.hasAudio(c)) tabs.splice(tabs.findIndex((t) => t[0] === 'audio'), 1);
+    if (c.kind === 'video' && !C.hasAudio(c) && !linkedAudio) tabs.splice(tabs.findIndex((t) => t[0] === 'audio'), 1);
     if (!tab || !tabs.some((t) => t[0] === tab)) tab = tabs[0][0];
     curClip = c;
     const dot = { video: 'var(--clip-video)', image: 'var(--clip-image)', audio: 'var(--clip-audio)', text: 'var(--clip-text)', color: 'var(--clip-color)', effect: 'var(--clip-effect)', shape: 'var(--clip-shape)' }[c.kind];
-    const head = C.h(`<div class="insp-head"><div class="insp-title"><span class="dot" style="background:${dot}"></span><b>${C.esc(c.kind === 'text' ? (c.caption ? 'Caption' : c.sticker ? 'Sticker' : 'Text') : c.name)}</b><small>${C.fmtDur(c.duration)}</small></div>
+    const head = C.h(`<div class="insp-head"><div class="insp-title"><span class="dot" style="background:${dot}"></span><b>${C.esc(c.kind === 'text' ? (c.caption ? 'Caption' : c.sticker ? 'Sticker' : 'Text') : c.name)}</b><small>${C.fmtDur(c.duration)}</small>${linkedAudio ? `<button class="insp-linked" data-tip="Its sound is linked — click to edit just the sound clip">${C.icon('link')}<span>+ sound</span></button>` : ''}</div>
       <div class="kf-bar"><span class="muted">${C.icon('diamond')}<span class="kf-count"></span></span><button class="icon-btn" data-k="prev" data-tip="Previous keyframe">${C.icon('prevFrame')}</button><button class="icon-btn" data-k="next" data-tip="Next keyframe">${C.icon('nextFrame')}</button><button class="reset-btn" data-k="clear">Clear all</button></div>
       <div class="tabs"></div></div>`);
+    const lk = head.querySelector('.insp-linked'); if (lk) lk.onclick = () => C.select([linkedAudio.id], 'set', false);
     const kc = head.querySelector('.kf-count');
     const syncKf = () => { const n = C.kf.times(c).length; kc.textContent = n ? `${n} keyframe${n === 1 ? '' : 's'}` : 'No keyframes · click ◆ on a setting'; head.querySelector('[data-k=clear]').style.display = n ? '' : 'none'; };
     syncKf(); refreshers.push(syncKf);
@@ -191,7 +195,7 @@
     tabs.forEach(([id, l]) => { const b = C.h(`<button class="tab ${id === tab ? 'active' : ''}">${l}</button>`); b.onclick = () => { tab = id; I.render(true); }; tb.appendChild(b); });
     root.appendChild(head);
     const body = C.h('<div class="insp-body"></div>'); root.appendChild(body);
-    ({ video: tabTransform, adjust: tabAdjust, color: tabColor, motion: tabMotion, anim: tabAnim, audio: tabAudio, speed: tabSpeed, transition: tabTransition, text: tabText, effects: tabEffects, mask: tabMask, style: tabStyle, shape: tabShape, track: (b, cl) => C.tracker.tab(b, cl, { section, slider, seg, sw }), puppet: (b, cl) => C.puppet.tab(b, cl, { section, slider, seg, sw }), captions: (b, cl) => C.captions.tab(b, cl, { section, slider, seg, sw }) })[tab](body, c);
+    ({ video: tabTransform, adjust: tabAdjust, color: tabColor, motion: tabMotion, anim: tabAnim, audio: tabAudio, speed: tabSpeed, transition: tabTransition, text: tabText, effects: tabEffects, mask: tabMask, style: tabStyle, shape: tabShape, track: (b, cl) => C.tracker.tab(b, cl, { section, slider, seg, sw }), puppet: (b, cl) => C.puppet.tab(b, cl, { section, slider, seg, sw }), captions: (b, cl) => C.captions.tab(b, cl, { section, slider, seg, sw }) })[tab](body, tab === 'audio' && linkedAudio && !C.hasAudio(c) ? linkedAudio : c);
     if (sameSel) root.scrollTop = prevScroll;
     C.emit('inspectorRendered');
   };

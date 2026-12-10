@@ -60,3 +60,9 @@ jobs:
           fail_on_unmatched_files: true
           files: dist/Cutroom-Setup-*.exe
           body_path: RELEASE_NOTES.md
+
+      - name: Remove the "Coming soon" pre-release (this version is out now)
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node build/coming-soon.js clear

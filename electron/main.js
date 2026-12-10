@@ -299,6 +299,95 @@ ipcMain.handle('shell:showItem', async (_e, p) => { shell.showItemInFolder(p); r
 ipcMain.handle('shell:openPath', async (_e, p) => shell.openPath(p));
 ipcMain.handle('app:info', async () => ({ version: app.getVersion(), ffmpeg: FFMPEG_OK, ffmpegMajor: FFMPEG_MAJOR, platform: process.platform }));
 
+// ---------- IPC: updates (reads Cutroom's public GitHub releases — nothing about you is sent) ----------
+const UPD_REPO = 'hasfortown/Editing';
+const UPD_API = process.env.CUTROOM_UPDATE_API || 'https://api.github.com';
+const UPD_DL = process.env.CUTROOM_UPDATE_DL || `https://github.com/${UPD_REPO}/releases/download/`;
+const updDir = () => path.join(app.getPath('userData'), 'updates');
+const semverOf = (v) => String(v || '').replace(/^v/i, '').split(/[.+-]/).slice(0, 3).map((n) => parseInt(n, 10) || 0);
+const isNewer = (a, b) => { const x = semverOf(a), y = semverOf(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+const setupName = /^Cutroom-Setup-\d+\.\d+\.\d+\.exe$/i;
+const cleanNotes = (s) => String(s || '').replace(/<!--[\s\S]*?-->/g, '').trim().slice(0, 20000);
+async function ghJSON(p) {
+  const { net } = require('electron');
+  const r = await net.fetch(UPD_API + p, { headers: { 'User-Agent': 'Cutroom-Updater', Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+  if (!r.ok) throw new Error(r.status === 403 ? 'GitHub is busy — try again in a few minutes' : 'GitHub answered ' + r.status);
+  return r.json();
+}
+ipcMain.handle('update:check', async () => {
+  const current = app.getVersion();
+  try {
+    const list = await ghJSON(`/repos/${UPD_REPO}/releases?per_page=15`);
+    const stable = (Array.isArray(list) ? list : []).filter((r) => r && !r.draft && !r.prerelease && /^v?\d+\.\d+\.\d+$/.test(r.tag_name || ''))
+      .sort((a, b) => (isNewer(a.tag_name, b.tag_name) ? -1 : isNewer(b.tag_name, a.tag_name) ? 1 : 0))[0];
+    const asset = stable && (stable.assets || []).find((a) => setupName.test(a.name || ''));
+    const latest = stable && {
+      version: stable.tag_name.replace(/^v/i, ''), name: stable.name || stable.tag_name, notes: cleanNotes(stable.body), url: stable.html_url, published: stable.published_at,
+      asset: asset ? { name: asset.name, size: asset.size, url: asset.browser_download_url, digest: asset.digest || null } : null,
+    };
+    // the "coming soon" release is kept up to date by the project's test run
+    const up = (Array.isArray(list) ? list : []).find((r) => r && r.tag_name === 'upcoming' && !r.draft);
+    const meta = (k) => { const m = up && String(up.body || '').match(new RegExp(`cutroom-${k}:\\s*([\\w.:-]+)`, 'i')); return m ? m[1] : null; };
+    const upVer = up && (meta('version') || ((up.name || '').match(/(\d+\.\d+\.\d+)/) || [])[1]);
+    const upcoming = up && upVer && isNewer(upVer, current) && (!latest || isNewer(upVer, latest.version))
+      ? { version: upVer, name: up.name, notes: cleanNotes(up.body), url: up.html_url, updated: up.updated_at || up.published_at, state: meta('state') || 'testing', tested: meta('tested') }
+      : null;
+    const mineRel = (Array.isArray(list) ? list : []).find((r) => r && !r.draft && String(r.tag_name || '').replace(/^v/i, '') === current);
+    const mine = mineRel ? { version: current, notes: cleanNotes(mineRel.body), url: mineRel.html_url } : null;
+    return { ok: true, current, latest, mine, available: !!(latest && isNewer(latest.version, current)), upcoming, checked: Date.now(), windows: process.platform === 'win32' };
+  } catch (e) { return { ok: false, current, error: e.message || String(e) }; }
+});
+let updAbort = null;
+ipcMain.handle('update:download', async (_e, a) => {
+  try {
+    if (!a || typeof a.url !== 'string' || !a.url.startsWith(UPD_DL) || !setupName.test(path.basename(a.url))) return { ok: false, error: 'That is not a Cutroom release file' };
+    fs.mkdirSync(updDir(), { recursive: true });
+    const out = path.join(updDir(), path.basename(a.url)), part = out + '.part';
+    const want = /^sha256:[0-9a-f]{64}$/i.test(a.digest || '') ? a.digest.slice(7).toLowerCase() : null;
+    const sha = (f) => new Promise((res, rej) => { const h = crypto.createHash('sha256'); fs.createReadStream(f).on('data', (d) => h.update(d)).on('end', () => res(h.digest('hex'))).on('error', rej); });
+    if (fs.existsSync(out)) { const st = fs.statSync(out); if ((!a.size || st.size === a.size) && (!want || (await sha(out)) === want)) return { ok: true, path: out, verified: !!want, cached: true }; fs.rmSync(out, { force: true }); }
+    const { net } = require('electron');
+    const ac = new AbortController(); updAbort = ac;
+    const r = await net.fetch(a.url, { signal: ac.signal, headers: { 'User-Agent': 'Cutroom-Updater' }, cache: 'no-store' });
+    if (!r.ok || !r.body) throw new Error('Download failed (' + r.status + ')');
+    const total = +r.headers.get('content-length') || a.size || 0;
+    const ws = fs.createWriteStream(part); const h = crypto.createHash('sha256');
+    let got = 0, last = 0;
+    const reader = r.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const buf = Buffer.from(value); h.update(buf); got += buf.length;
+      if (!ws.write(buf)) await new Promise((res) => ws.once('drain', res));
+      const now = Date.now(); if (now - last > 150) { last = now; sendToWin('update:progress', { got, total }); }
+    }
+    await new Promise((res, rej) => ws.end((err) => (err ? rej(err) : res())));
+    updAbort = null;
+    sendToWin('update:progress', { got, total, done: true });
+    if (a.size && got !== a.size) { fs.rmSync(part, { force: true }); throw new Error('The download was incomplete — please try again'); }
+    if (want && h.digest('hex') !== want) { fs.rmSync(part, { force: true }); throw new Error('The download did not match GitHub’s checksum, so it was thrown away'); }
+    fs.renameSync(part, out);
+    // keep only this installer
+    for (const f of fs.readdirSync(updDir())) if (f !== path.basename(out)) { try { fs.rmSync(path.join(updDir(), f), { force: true }); } catch (_) {} }
+    return { ok: true, path: out, verified: !!want };
+  } catch (e) {
+    updAbort = null;
+    return { ok: false, cancelled: e && e.name === 'AbortError', error: e && e.name === 'AbortError' ? 'Cancelled' : (e.message || String(e)) };
+  }
+});
+ipcMain.handle('update:cancel', async () => { if (updAbort) updAbort.abort(); updAbort = null; return true; });
+ipcMain.handle('update:install', async (_e, p) => {
+  const f = String(p || '');
+  if (path.dirname(path.resolve(f)) !== path.resolve(updDir()) || !setupName.test(path.basename(f)) || !fs.existsSync(f)) return { ok: false, error: 'Download the update first' };
+  if (process.platform !== 'win32') return { ok: false, error: 'Updating from inside the app works on Windows — open the file to install it.' };
+  try {
+    // the same switches electron-builder's own updater uses: quiet install over this one, then start Cutroom again
+    spawn(f, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore', windowsHide: false }).unref();
+    setTimeout(() => app.quit(), 600);
+    return { ok: true };
+  } catch (e) { return { ok: false, error: e.message || String(e) }; }
+});
+
 // ---------- IPC: media ----------
 ipcMain.handle('media:probe', async (_e, p) => {
   const r = await runFFmpeg(['-hide_banner', '-i', p]);
@@ -636,7 +725,7 @@ ipcMain.handle('share:unpack', async (e, pkgPath) => {
 
 // ---------- Open files passed on the command line / file association ----------
 function fileFromArgv(argv) {
-  return argv.slice(1).find((a) => /\.(cutroom|cutroompack|cutphoto)$/i.test(a) && fs.existsSync(a)) || null;
+  return argv.slice(1).find((a) => /\.(cutroom|cutroompack|cutphoto|cutanim|cuttheme|cutkf)$/i.test(a) && fs.existsSync(a)) || null;
 }
 let pendingOpen = fileFromArgv(process.argv);
 app.on('second-instance', (_e, argv) => { const f = fileFromArgv(argv); if (f) sendToWin('app:openFile', f); });

@@ -12,6 +12,17 @@
     bounce: (t) => { const n = 7.5625, d = 2.75; if (t < 1 / d) return n * t * t; if (t < 2 / d) return n * (t -= 1.5 / d) * t + 0.75; if (t < 2.5 / d) return n * (t -= 2.25 / d) * t + 0.9375; return n * (t -= 2.625 / d) * t + 0.984375; },
     elastic: (t) => (t === 0 || t === 1 ? t : Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1), hold: () => 0,
   };
+  // easing choices: the classic ones, every keyframe curve, your saved curves, and the curve editor
+  const easeOptions = (cur) => {
+    const seen = new Set(EASES.map((x) => x[0]));
+    let h = EASES.map(([v, l]) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${l}</option>`).join('');
+    const groups = {}; for (const [v, l, g] of C.kf.EASES) if (!seen.has(v)) (groups[g] = groups[g] || []).push([v, l]);
+    groups.Styles = C.kf.STYLES.map(([l, v]) => [v, l]);
+    if (C.kf.myCurves.length) groups['My curves'] = C.kf.myCurves.map((x) => [x.e, x.name]);
+    for (const g in groups) h += `<optgroup label="${g}">${groups[g].map(([v, l]) => `<option value="${C.esc(v)}" ${cur === v ? 'selected' : ''}>${C.esc(l)}</option>`).join('')}</optgroup>`;
+    if (C.kf.parseCB(cur) && !C.kf.STYLES.some((x) => x[1] === cur) && !C.kf.myCurves.some((x) => x.e === cur)) h += `<option value="${C.esc(cur)}" selected>Custom curve</option>`;
+    return h + '<option value="__edit">Edit curve…</option>';
+  };
   const TOOLS = [['select', 'move', 'V', 'Select & move objects'], ['brush', 'brush', 'B', 'Brush'], ['pencil', 'pen', 'P', 'Pencil (hard edge)'], ['eraser', 'eraser', 'E', 'Eraser'], ['fill', 'bucket', 'G', 'Fill'], '-', ['line', 'minus', 'L', 'Line'], ['rect', 'square', 'R', 'Rectangle'], ['ellipse', 'circle', 'O', 'Ellipse'], ['text', 'text', 'T', 'Text object'], '-', ['eyedrop', 'eyedrop', 'I', 'Color picker'], ['hand', 'hand', 'H', 'Hand (or hold Space)']];
   A.opts = { size: 10, opacity: 100, smooth: 50, color: '#1b1b1f', fill: '#19d3c5', fillShapes: false, tol: 30 };
   try { Object.assign(A.opts, JSON.parse(localStorage.getItem('cutroom.animOpts') || '{}')); } catch (_) {}
@@ -40,7 +51,7 @@
     const arr = L.kf[prop]; if (!arr || !arr.length) return L.base[prop];
     if (f <= arr[0].f) return arr[0].v; const last = arr[arr.length - 1]; if (f >= last.f) return last.v;
     let i = 0; while (arr[i + 1].f < f) i++; const a = arr[i], b = arr[i + 1];
-    const t = (f - a.f) / (b.f - a.f); return a.v + (b.v - a.v) * (easeFn[a.e || 'ease'] || easeFn.ease)(t);
+    const t = (f - a.f) / (b.f - a.f); return a.v + (b.v - a.v) * (easeFn[a.e || 'ease'] || (C.kf.isCurve(a.e) ? C.kf.ease(a.e) : easeFn.ease))(t);
   };
   A.setKey = (L, prop, f, v) => { const arr = (L.kf[prop] = L.kf[prop] || []); const k = arr.find((x) => x.f === f); if (k) k.v = v; else { arr.push({ f, v, e: A.lastEase || 'ease' }); arr.sort((a, b) => a.f - b.f); } };
   A.setProp = (L, prop, v, f = A.doc.cur) => { if (L.kf[prop] && L.kf[prop].length) A.setKey(L, prop, f, v); else if (A.autoKey && f > 0) { A.setKey(L, prop, 0, L.base[prop]); A.setKey(L, prop, f, v); } else L.base[prop] = v; };
@@ -409,7 +420,7 @@
       ${o.kind === 'text' ? `<div class="form-row"><label>Color</label><input type="color" class="color-input" data-o="color" value="${o.color || '#000000'}"></div><div class="form-row"><label>Outline</label><div style="display:flex;gap:6px"><input class="num" data-o="stroke" value="${o.stroke || 0}"><input type="color" class="color-input" data-o="strokeColor" value="${o.strokeColor || '#000000'}"></div></div>` : ''}
       ${o.kind === 'shape' ? `<div class="form-row"><label>Fill</label><input type="color" class="color-input" data-o="fill" value="${o.fill || '#19d3c5'}"></div><div class="form-row"><label>Size</label><div style="display:flex;gap:6px;align-items:center"><input class="num" data-o="w" value="${Math.round(o.w)}"> × <input class="num" data-o="h" value="${Math.round(o.h)}"></div></div>` : ''}
       <div class="section-title" style="margin-top:12px">Animate <span class="muted" style="font-weight:500">◆ = keyframe at this frame</span></div><div class="an-kprops"></div>
-      <div class="form-row"><label>Easing</label><select class="select" data-k="ease">${EASES.map(([v, l]) => `<option value="${v}" ${(A.lastEase || 'ease') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="form-row"><label>Easing</label><select class="select" data-k="ease">${easeOptions(A.lastEase || 'ease')}</select></div>
       <div class="form-row"><label>Visible</label><div style="display:flex;gap:6px;align-items:center">frame <input class="num" data-v="from" value="${(L.from ?? 0) + 1}"> to <input class="num" data-v="to" value="${(L.to ?? d.length - 1) + 1}"></div></div>
       <div class="an-presets"><div class="hint" style="margin:10px 0 6px">Quick motion (from this frame)</div>${[['popIn', 'Pop in'], ['fadeIn', 'Fade in'], ['slideIn', 'Slide in'], ['bounceIn', 'Bounce'], ['spin', 'Spin'], ['wiggle', 'Wiggle'], ['fadeOut', 'Fade out'], ['flyOut', 'Fly out']].map(([k, l]) => `<button class="chip" data-p="${k}">${l}</button>`).join('')}</div>
       <div class="an-btns"><button class="btn" data-a="clearKeys">${C.icon('x')}<span>Clear keyframes</span></button><button class="btn" data-a="del">${C.icon('trash')}<span>Delete</span></button></div>`;
@@ -428,7 +439,7 @@
       kp.appendChild(row);
     }
     box.querySelectorAll('[data-o]').forEach((i) => { i.onkeydown = (e) => e.stopPropagation(); const ev = i.tagName === 'TEXTAREA' ? 'oninput' : 'onchange'; i[ev] = () => { const k = i.dataset.o; const v = ['stroke', 'w', 'h'].includes(k) ? +i.value || 0 : i.value; if (i.tagName === 'TEXTAREA') { o[k] = v; L.name = String(v).split('\n')[0].slice(0, 24) || L.name; needs = true; clearTimeout(i._t); i._t = setTimeout(() => A.act('Edit text', () => {}), 600); } else A.act('Edit object', () => { o[k] = v; }); }; });
-    box.querySelector('[data-k=ease]').onchange = (e) => { A.lastEase = e.target.value; A.act('Easing', () => { for (const arr of Object.values(L.kf)) { const k = [...arr].reverse().find((x) => x.f <= d.cur) || arr[0]; if (k) k.e = A.lastEase; } }); };
+    box.querySelector('[data-k=ease]').onchange = async (e) => { if (e.target.value === '__edit') { const r = await C.curveEditor.open({ e: C.kf.isCurve(A.lastEase) ? A.lastEase : 'inout', title: 'Animation curve' }); renderSide(); if (!r) return; e = { target: { value: r.e } }; } A.lastEase = e.target.value; A.act('Easing', () => { for (const arr of Object.values(L.kf)) { const k = [...arr].reverse().find((x) => x.f <= d.cur) || arr[0]; if (k) k.e = A.lastEase; } }); };
     box.querySelectorAll('[data-v]').forEach((i) => { i.onkeydown = (e) => e.stopPropagation(); i.onchange = () => A.act('Visible range', () => { const v = C.clamp((+i.value || 1) - 1, 0, d.length - 1); L[i.dataset.v] = v; if (L.from > L.to) [L.from, L.to] = [L.to, L.from]; }); });
     box.querySelectorAll('[data-p]').forEach((b) => b.classList.contains('chip') && (b.onclick = () => A.act('Quick motion', () => quickMotion(L, b.dataset.p))));
     box.querySelector('[data-a=clearKeys]').onclick = () => A.act('Clear keyframes', () => { const s = A.state(L, d.cur); L.kf = {}; Object.assign(L.base, s); });

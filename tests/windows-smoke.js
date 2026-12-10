@@ -1,7 +1,7 @@
 // Cutroom — end-to-end check that runs on Windows in CI before every release (and works on Linux/macOS too).
 // Starts two copies of Cutroom side by side and checks: hosting, joining by IP address, a code-locked session,
 // syncing edits both ways, reconnecting after a dropped connection, media download, multi-track audio,
-// Wi-Fi discovery and the Windows firewall permission.
+// Wi-Fi discovery and the Windows firewall permission, keyframe curves and presets, and the updater.
 let pw; try { pw = require('playwright-core'); } catch (_) { pw = require('playwright'); }
 const { _electron } = pw;
 const path = require('path'), fs = require('fs'), os = require('os');
@@ -62,6 +62,21 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
   execFileSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=30:duration=4', '-f', 'lavfi', '-i', 'sine=f=300:d=4', '-f', 'lavfi', '-i', 'sine=f=600:d=4', '-f', 'lavfi', '-i', 'sine=f=900:d=4',
     '-map', '0', '-map', '1', '-map', '2', '-map', '3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', multi]);
 
+  const http = require('http'), crypto = require('crypto');
+  const blob = crypto.randomBytes(2 * 1024 * 1024 + 77), digest = 'sha256:' + crypto.createHash('sha256').update(blob).digest('hex');
+  const gh = http.createServer((req, res) => {
+    const base = `http://127.0.0.1:${gh.address().port}/dl/`;
+    if (req.url.startsWith('/repos/hasfortown/Editing/releases')) {
+      const rel = (v) => ({ tag_name: 'v' + v, name: 'Cutroom ' + v, draft: false, prerelease: false, html_url: 'https://github.com/hasfortown/Editing/releases/tag/v' + v, body: `## What's new in ${v}\n- things`, assets: [{ name: `Cutroom-Setup-${v}.exe`, size: blob.length, browser_download_url: `${base}v${v}/Cutroom-Setup-${v}.exe`, digest }] });
+      const list = [{ tag_name: 'upcoming', name: 'Coming soon: Cutroom 99.1.0', draft: false, prerelease: true, html_url: 'https://github.com/hasfortown/Editing/releases/tag/upcoming', body: '<!-- cutroom-version: 99.1.0 -->\n<!-- cutroom-state: tested -->' }, rel('99.0.0'), rel('1.0.0')];
+      res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify(list));
+    }
+    if (req.url.startsWith('/dl/')) { res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': blob.length }); return res.end(blob); }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((r) => gh.listen(0, '127.0.0.1', r));
+  process.env.CUTROOM_UPDATE_API = `http://127.0.0.1:${gh.address().port}`; process.env.CUTROOM_UPDATE_DL = `http://127.0.0.1:${gh.address().port}/dl/`;
+
   const A = await launch('host'), B = await launch('guest');
   let dumped = 0; diagHook = async () => { if (dumped++ < 2) { await diag(A); await diag(B); } };
   try {
@@ -119,6 +134,34 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
     execFileSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=640x268:rate=30:duration=2', '-vf', 'pad=640:360:0:46:black', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', boxed]);
     const bars = await A.page.evaluate((p) => window.native.fxRun({ id: 'smoke-bars', recipe: 'cropdetect', src: p, start: 0, dur: 2 }), boxed);
     check('black bar detection', bars.ok && bars.crop && Math.abs(bars.crop.y - 46 / 360) < 0.02 && Math.abs(bars.crop.h - 268 / 360) < 0.02, bars);
+    // ---- 1.21: keyframe curves, editable presets, a video and its sound selected as one, updates ----
+    const kf = await A.page.evaluate(() => {
+      const KF = C.kf, KT = C.kfTemplates, r = {};
+      r.cssEase = +KF.ease('cb:0.25,0.1,0.25,1')(0.5).toFixed(3); // same as CSS "ease": 0.802
+      r.curves = KF.EASES.length; r.ends = KF.EASES.filter(([id]) => id !== 'hold').every(([id]) => Math.abs(KF.ease(id)(0)) < 1e-6 && Math.abs(KF.ease(id)(1) - 1) < 1e-6);
+      const t = C.allClips().find((c) => c.kind === 'video');
+      C.act('kf', () => { t.kf = { 't.x': [{ t: 0, v: 0, e: 'cb:0.4,0,0.2,1' }, { t: 1, v: 1, e: 'linear' }] }; });
+      r.mid = +KF.value(t, 't.x', 0.5).toFixed(3);
+      const mine = KT.save(Object.assign(KT.copyOf(KT.BUILTIN.find((x) => x.id === 'pop')), { name: 'Smoke pop' }));
+      C.act('preset', () => KT.apply(t, mine, { len: 1.5, str: 1 }));
+      r.preset = Object.keys(t.kf || {}).length > 0; KT.load(); r.saved = KT.user.some((x) => x.name === 'Smoke pop'); KT.remove(mine.id); KT.load(); r.removed = !KT.user.some((x) => x.name === 'Smoke pop');
+      C.undo(); C.undo();
+      const v = C.allClips().find((c) => c.kind === 'video' && c.group), a = v && C.allClips().find((c) => c.kind === 'audio' && c.group === v.group);
+      r.linked = !!(v && a && C.linkedLead([v, a]) === v);
+      return r;
+    });
+    check('keyframe curves: custom bends work and every curve starts at 0 and ends at 1 (except hold)', kf.cssEase === 0.802 && kf.curves >= 30 && kf.ends && kf.mid > 0.6 && kf.mid < 0.95, kf);
+    check('animation presets: save your own, add it to a clip, delete it', kf.preset && kf.saved && kf.removed, kf);
+    check('a video and its sound count as one clip in the inspector', kf.linked, kf);
+    const upd = await A.page.evaluate(() => window.native.updateCheck());
+    check('updates: finds the new version and what is coming soon', upd.ok && upd.available && upd.latest.version === '99.0.0' && upd.upcoming && upd.upcoming.version === '99.1.0', upd.error || { latest: upd.latest && upd.latest.version, upcoming: upd.upcoming && upd.upcoming.version });
+    if (upd.ok && upd.latest && upd.latest.asset) {
+      const dl = await A.page.evaluate((a) => window.native.updateDownload(a), upd.latest.asset);
+      check('updates: the download is checked against its fingerprint', dl.ok && dl.verified && fs.statSync(dl.path).size === blob.length, dl);
+      const bad = await A.page.evaluate(() => window.native.updateDownload({ url: 'https://example.com/Cutroom-Setup-99.0.0.exe', size: 5 }));
+      check('updates: files from anywhere else are refused', !bad.ok, bad);
+    }
+
     // keep the session part below the same as before: drop the processed copies (unused after the undos)
     const dropped = await A.page.evaluate(() => { let n = 0; C.act('Tidy media', () => { const used = new Set(C.allClips().map((c) => c.mediaId)); for (const id of Object.keys(C.project.media)) if (!used.has(id) && /processed/i.test(C.mediaPath(C.project.media[id]) || '')) { delete C.project.media[id]; n++; } }); return n; });
     note('processed copies removed before the session test', dropped);

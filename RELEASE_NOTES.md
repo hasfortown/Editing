@@ -1,7 +1,40 @@
 ## Download
-Click **Cutroom-Setup-1.20.0.exe** under *Assets* below, then run it. It updates your existing install.
+Click **Cutroom-Setup-1.21.0.exe** under *Assets* below, then run it. It updates your existing install. From now on, Cutroom can update itself in one click.
 If Windows SmartScreen says "Windows protected your PC", click **More info → Run anyway**.
-**Collaborating?** Everyone in a session needs 1.20, because live editing was rebuilt. Cutroom 1.20 tells you if a friend has an older version.
+**Collaborating?** 1.21 works with friends who still have 1.20. Update everyone to get the **✓ In sync** badge and the more reliable relay.
+
+## What's new in 1.21
+
+- **🎢 Keyframe curves you can bend:** every keyframe has a curve that decides *how* it moves to the next one.
+  - **33 curves** in 5 groups: Basic, Smooth, Slow down, Speed up and Playful (back, bounce, elastic, spring and wiggle). There are also **12 ready-made styles**, such as Snappy, Swift, Whip, Soft overshoot, Pull & pop and Cinematic.
+  - **Curve editor:** drag the two handles to shape your own curve, watch a ball run along it, or type exact numbers. **Save it to My curves** to use it again. Use it on one keyframe, a whole property or the whole clip, and **Play this part** to see it on your video before you apply it.
+  - **Right-click any keyframe** (on the timeline or in the inspector) for quick curves, or double-click it to open the editor. The shape and colour of each keyframe show its curve at a glance.
+  - In the **Keyframes graph**, drag the white handles to bend a curve right there.
+  - New tools: **One curve for all**, **Play backwards** (mirrors the whole animation), **Copy keyframes** and **Paste at playhead**, and **Delete keyframes here**.
+  - Volume keyframes follow their curves too, in the preview and in the export.
+- **✨ Animation presets you can edit:**
+  - **53 presets** in In, Out, Full clip, Loop and Audio. New ones include Rise & fade, Whip in, Spring up, Elastic pop, Tilt in, Whip out, Blur out, Ken Burns drift, Slow push in, Beat punch, Bob, Camera shake, Flash and Dip & recover.
+  - Hover over a preset to see it move. **Length** and **Strength** sliders change any preset before you add it.
+  - **Customize a copy** of any preset, or make a **New preset** from scratch. The preset editor has a live preview, a lane for each property with keys you drag, any property you want to animate, a curve for every key, and where it goes: start, end, the whole clip, a loop or the playhead.
+  - **Save this clip's animation as a preset**, then find it under **My presets**.
+  - **Export and import** presets to share them with friends. Double-click a `.cutkf` file to add its presets to Cutroom.
+- **⬆️ Updates built in:**
+  - Cutroom checks GitHub when it starts (only the version number is fetched; nothing about you is sent). When a new version is out, an **Update** button appears at the top. One click downloads it, checks that the file hasn't been tampered with, saves your project and restarts into the new version. You can also use **Help → Check for updates…**.
+  - **Coming soon:** as soon as the next version passes its Windows tests, it shows up at the top of the GitHub Releases page as **"Coming soon: Cutroom X"** with its list of changes. Cutroom's home screen shows it too.
+  - After an update, a **What's new** window shows what changed.
+- **🪟 A better Windows install:**
+  - Setup has a new welcome page and finish page with Cutroom artwork. Updates skip the welcome page.
+  - **Join links** (`cutroom://`) work straight after installing, and are removed cleanly when you uninstall.
+  - Double-click **`.cutanim`**, **`.cuttheme`** and **`.cutkf`** files to open them in Cutroom.
+  - Before every release, the automatic Windows tests now install Cutroom, start it, update it over the top and uninstall it.
+- **👥 Collaboration you can rely on:**
+  - **✓ In sync** badge for guests, so you can see that your copy matches the host's. The session window also says how you're connected: on your Wi-Fi, a direct internet link, or through the relay.
+  - **The relay no longer loses updates.** If a message goes missing on the way, Cutroom asks for it again. Tests drop a quarter of all messages and everything still arrives, in order.
+  - If an edit ever goes missing, Cutroom notices and fixes it by itself. This includes removed files, and your own edits that never reached the host.
+  - A file that was cut short on the way is downloaded again instead of being used broken.
+  - One slow guest no longer holds up files for everyone else.
+  - Works with friends who still have 1.20.
+- **Also:** a video and its linked sound now count as one clip in the inspector, so the **Keyframes** tab is right there. A **+ sound** chip lets you edit just the sound.
 
 ## What's new in 1.20
 

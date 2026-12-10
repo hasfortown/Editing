@@ -77,7 +77,7 @@
   N.onCollab('fetchProgress', (id, v) => progressHandlers.forEach((h) => h(id, v)));
 
   function startSync() {
-    lastSynced = C.deep(C.project); seq = 0; pendingOwn.clear(); sent.clear(); upProg.clear(); sentLog.length = 0; seenFrom.clear();
+    lastSynced = C.deep(C.project); seq = 0; pendingOwn.clear(); sent.clear(); upProg.clear(); sentLog.length = 0; seenFrom.clear(); K.sync = { state: 'ok', at: Date.now() };
   }
 
   // send my latest edits (unthrottled) — also run right before applying anyone else's, so nothing of mine is overwritten
@@ -88,7 +88,7 @@
     seq++;
     const ks = keysOf(d);
     for (const k of ks) pendingOwn.set(k, seq);
-    sentLog.push({ seq, keys: ks }); if (sentLog.length > 300) sentLog.splice(0, sentLog.length - 300);
+    sentLog.push({ seq, keys: ks, at: Date.now() }); if (sentLog.length > 300) sentLog.splice(0, sentLog.length - 300);
     C.applyDiff(lastSynced, d);
     K.send({ t: 'op', seq, diff: d });
     if (d.media) for (const id in d.media) if (d.media[id]) shareMedia(id, C.isPatch(d.media[id]));
@@ -126,10 +126,26 @@
   // ---------- staying in sync: the host shares a fingerprint of the edit; a guest that drifts re-syncs itself ----------
   const stable = (v) => (v && typeof v === 'object' ? (Array.isArray(v) ? '[' + v.map(stable).join(',') + ']' : '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}') : JSON.stringify(v === undefined ? null : v));
   const fnv = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); };
-  K.fingerprint = () => fnv(stable({ clips: C.project.clips, tracks: C.project.tracks, order: C.project.trackOrder, settings: C.project.settings, name: C.project.name, markers: C.project.markers }));
+  // (1.20 compared everything but the list of files; both kinds are sent so 1.20 and 1.21 can still work together)
+  const fpBase = () => ({ clips: C.project.clips, tracks: C.project.tracks, order: C.project.trackOrder, settings: C.project.settings, name: C.project.name, markers: C.project.markers });
+  K.fingerprint = (legacy) => fnv(stable(legacy ? fpBase() : Object.assign(fpBase(), { media: Object.keys(C.project.media || {}).sort() })));
   let miss = 0, lastRs = 0; K.resyncs = 0;
-  setInterval(() => { if (K.mode === 'host' && peers.size && !C._txn) K.send({ t: 'hash', h: K.fingerprint() }); }, 6000);
-  K.resync = (why = 'manual') => { if (K.mode !== 'guest') return; lastRs = Date.now(); K.send({ t: 'rsq', why }); };
+  // how sure we are that everyone has the same edit: 'ok' (checked and matching), 'checking' (a difference was seen),
+  // 'fixing' (fetching the host's copy). The host is always the reference copy.
+  K.sync = { state: 'ok', at: 0 };
+  const setSync = (state) => { const was = K.sync.state; K.sync = { state, at: state === 'ok' ? Date.now() : K.sync.at }; if (was !== state) C.emit('collab'); };
+  // files that didn't arrive (a dropped link, or a cut-short transfer) are fetched again
+  K.healthText = () => {
+    if (K.reconnecting) return 'Connection dropped — reconnecting…';
+    const via = K.net && K.net.isGuest() ? (K.net.via === 'relay' ? ' · through the relay (a direct link was blocked, so it may be slower)' : ' · direct link over the internet') : ' · on your Wi-Fi';
+    if (K.sync.state === 'fixing') return 'Getting the host\u2019s latest copy…' + via;
+    if (K.sync.state === 'checking') return 'Checking your copy against the host\u2019s…' + via;
+    const ago = K.sync.at ? Math.round((Date.now() - K.sync.at) / 1000) : null;
+    return '✓ In sync with the host' + (ago != null && ago < 600 ? ` (checked ${ago < 5 ? 'just now' : ago + ' s ago'})` : '') + via;
+  };
+  K.refetchMissing = () => { for (const id in C.project.media) { const r = C.MR[id]; if (r && ['error', 'waiting'].includes(r.status) && !C.localImports.has(id)) C.prepareMedia(C.project.media[id]); } };
+  setInterval(() => { if (K.mode === 'host' && peers.size && !C._txn) K.send({ t: 'hash', h: K.fingerprint(true), h2: K.fingerprint() }); }, 6000);
+  K.resync = (why = 'manual') => { if (K.mode !== 'guest') return; lastRs = Date.now(); setSync('fixing'); K.send({ t: 'rsq', why }); };
   // my edits the host may not have yet (sent but not confirmed, or not sent at all) — kept across a re-sync
   function myUnconfirmed(seen) {
     flushNow();
@@ -143,22 +159,31 @@
     if (st.markers) target.markers = st.markers; if (st.media) target.media = Object.assign({}, st.media);
     if (st.settings) target.settings = st.settings; if (st.name !== undefined) target.name = st.name; if (st.range !== undefined) target.range = st.range;
     // keep files I imported that haven't reached the host yet
-    for (const id in C.project.media) if (!target.media[id] && C.localImports.has(id)) target.media[id] = C.project.media[id];
+    const notThere = []; for (const id in C.project.media) if (!target.media[id] && C.localImports.has(id)) { target.media[id] = C.project.media[id]; notThere.push(id); }
     const d = C.diff(C.project, target); K.resyncs++;
-    lastSynced = C.deep(target); pendingOwn.clear(); miss = 0;
+    lastSynced = C.deep(target); pendingOwn.clear(); miss = 0; setSync('ok');
+    for (const id of notThere) { delete lastSynced.media[id]; sent.delete(id); } // ...and send them (again)
     if (d) { const fresh = d.media ? Object.keys(d.media).filter((id) => d.media[id] && !C.isPatch(d.media[id]) && !C.project.media[id]) : []; C.applyRemote(d); for (const id of fresh) C.prepareMedia(C.project.media[id]); }
     // put my unconfirmed edits back on top and send them again
-    if (mine.length) { for (const [k, v] of mine) writeKey(k, v); C.emit('change', { source: 'local' }); flushNow(); }
+    if (mine.length) { for (const [k, v] of mine) writeKey(k, v); C.emit('change', { source: 'local' }); flushNow(); } else if (notThere.length) flushNow();
     if (d || mine.length) C.toast(mine.length ? `Re-synced with the host — kept your ${mine.length} latest change${mine.length === 1 ? '' : 's'}` : 'Re-synced with the host', 'info', 2000);
   }
   K.onMessage((m) => {
     if (m.t === 'hash' && K.mode === 'guest') {
-      if (pendingOwn.size || C._txn) return;
-      if (m.h === K.fingerprint()) { miss = 0; return; }
+      if (C._txn) return;
+      if (pendingOwn.size) {
+        // an edit of mine the host never confirmed (it was lost on the way): re-sync, which keeps it and sends it again
+        const oldest = Math.min(...pendingOwn.values()); const e = sentLog.find((x) => x.seq === oldest);
+        if (e && Date.now() - e.at > 20000 && Date.now() - lastRs > 20000) K.resync('stuck');
+        return;
+      }
+      if (m.h2 ? m.h2 === K.fingerprint() : m.h === K.fingerprint(true)) { miss = 0; setSync('ok'); return; }
+      if (K.sync.state === 'ok') setSync('checking');
       if (++miss >= 2 && Date.now() - lastRs > 20000) K.resync('drift');
     } else if (m.t === 'rsq' && K.mode === 'host') {
       K.send({ t: 'rss', to: m.from, seen: seenFrom.get(m.from) || 0, state: { clips: C.project.clips, tracks: C.project.tracks, trackOrder: C.project.trackOrder, markers: C.project.markers, media: C.project.media, settings: C.project.settings, name: C.project.name, range: C.project.range || null } });
-    } else if (m.t === 'rss' && K.mode === 'guest' && m.to === myId) applyResync(m.state, true, m.seen);
+    } else if (m.t === 'rss' && K.mode === 'guest' && m.to === myId) { applyResync(m.state, true, m.seen); K.refetchMissing(); }
+    else if (m.t === 'rsplease' && K.mode === 'guest') { if (Date.now() - lastRs > 4000) K.resync('lost'); }
   });
   K.reconnecting = false;
   K.onMessage((m) => {
@@ -168,7 +193,7 @@
       K.reconnecting = false;
       try { const st = (typeof w.state === 'string' ? JSON.parse(w.state) : w.state).project; applyResync(st); } catch (e) { console.warn(e); }
       for (const id of C.localImports) if (C.project.media[id]) { sent.delete(id); shareMedia(id); }
-      for (const id in C.project.media) { const r = C.MR[id]; if (r && ['error', 'waiting'].includes(r.status) && !C.localImports.has(id)) C.prepareMedia(C.project.media[id]); }
+      K.refetchMissing();
       C.toast('Reconnected ✓', 'ok', 1800); C.emit('collab'); C.emit('peers');
     }
   });
@@ -425,7 +450,7 @@
     const render = () => {
       const body = el.querySelector('#cBody'); if (!body) return;
       const ps = K.peers();
-      const people = [{ name: (myName() || 'You') + ' (you)', color: myColor || colorFor(myName() || 'You'), mode: C.mode }, ...ps];
+      const people = [{ name: myName() && myName() !== 'You' ? myName() + ' (you)' : 'You', color: myColor || colorFor(myName() || 'You'), mode: C.mode }, ...ps];
       body.innerHTML = `<div class="modal-head"><h2>${K.mode === 'host' ? 'Hosting live session' : 'Connected to ' + C.esc(info.hostName)}</h2><button class="icon-btn" data-x>${C.icon('x')}</button></div>
         <div class="modal-body">
           ${K.mode === 'host' && UI.lanBlock ? UI.lanBlock(info) : ''}
@@ -433,6 +458,7 @@
             <p class="hint" style="text-align:center;margin:10px 0 0">Friends open <b style="color:var(--text)">Collaborate</b> in Cutroom (or the home screen), enter this code and join you — ${net ? 'on any Wi-Fi, anywhere' : 'they need to be on your Wi-Fi'}.</p>
             ${net && codes.length ? `<details style="margin-top:8px"><summary class="hint" style="cursor:pointer;text-align:center">On the same Wi-Fi? Faster local code</summary><div style="display:grid;gap:6px;margin-top:8px">${codes.map((c) => `<div class="hint" style="text-align:center"><span class="kbd">${c.code}</span> <span>(${C.esc(c.name)})</span></div>`).join('')}</div></details>` : ''}${K.netError ? `<p class="hint" style="text-align:center;color:var(--danger)">Internet joining isn't available right now (${C.esc(K.netError)}). People on your Wi-Fi can still join.</p>` : ''}`; })() : `<p class="hint" style="margin-top:0">Edits you make are sent to everyone instantly. Media you import is uploaded to the session automatically.</p>`}
           <div class="collab-shared"><div><b>Work on anything together</b><span class="hint">Video edits sync live. In the 🖼️ Photo editor you share one image (perfect for thumbnails) — everyone sees each other's cursor and layers update as you work.</span></div>${C.photo && C.photo.doc ? `<button class="btn" id="cSharePhoto">${C.icon('photo')}<span>Share “${C.esc(C.photo.doc.name)}”</span></button>` : ''}</div>
+          ${K.mode === 'guest' ? `<div class="collab-health ${K.reconnecting ? 'bad' : K.sync.state}">${K.healthText()}</div>` : ''}
           <div class="section-title" style="margin-top:18px"><span>People (${people.length})</span></div>
           <div style="display:grid;gap:8px">${people.map((p) => `<div style="display:flex;align-items:center;gap:10px"><span style="width:28px;height:28px;border-radius:50%;background:${p.color};color:#000;display:grid;place-items:center;font-weight:700">${C.esc((p.name || '?')[0].toUpperCase())}</span><span>${C.esc(p.name)}<small class="muted" style="display:block;font-size:11px">${K.where(p.mode)}</small></span>${K.mode === 'host' && p.id && p.id !== 'host' ? `<button class="btn small kick-btn" data-kick="${p.id}" data-name="${C.esc(p.name)}" data-tip="Remove ${C.esc(p.name)} from the session">Remove</button>` : ''}${p.playhead != null && (p.mode || 'video') === 'video' ? `<span class="muted" style="margin-left:auto;font-family:var(--mono);font-size:11.5px">${C.fmtTC(p.playhead, C.fps())}</span>` : ''}</div>`).join('')}</div>
         </div>
