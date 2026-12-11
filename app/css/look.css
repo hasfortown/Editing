@@ -429,7 +429,7 @@ body.theme-light .home-logo { filter: drop-shadow(0 12px 30px color-mix(in srgb,
 .upd-pill svg { width: 14px; height: 14px; }
 .upd-pill:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); }
 .upd-pill.ready { background: var(--accent); color: #061314; border-color: var(--accent); }
-.upd-pill.new svg { animation: updBob 1.6s ease-in-out infinite; }
+.upd-pill.new svg { animation: updBob 1.6s ease-in-out 5; } /* a few bobs to catch the eye, then still: the banner and bell carry the news */
 .upd-ring { width: 14px; height: 14px; border-radius: 50%; background: conic-gradient(var(--accent) var(--p), color-mix(in srgb, var(--accent) 22%, transparent) 0); -webkit-mask: radial-gradient(circle 4px, transparent 98%, #000); mask: radial-gradient(circle 4px, transparent 98%, #000); }
 @keyframes updIn { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes updBob { 50% { transform: translateY(2px); } }
