@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -30,7 +30,7 @@ jobs:
         run: ./build/get-ffmpeg.ps1
       - name: Windows test — Wi-Fi sessions, joining by IP, reconnect, firewall, audio tracks
         shell: pwsh
-        timeout-minutes: 15
+        timeout-minutes: 26
         run: |
           npm i --no-save playwright-core@1.63.0
           node tests/windows-smoke.js

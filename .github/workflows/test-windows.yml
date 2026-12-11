@@ -14,7 +14,7 @@ permissions:
 jobs:
   test:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -43,7 +43,7 @@ jobs:
 
       - name: Windows test — Wi-Fi sessions, joining by IP, reconnect, firewall, audio tracks, curves, presets, updates
         shell: pwsh
-        timeout-minutes: 15
+        timeout-minutes: 26
         run: |
           npm i --no-save playwright-core@1.63.0
           node tests/windows-smoke.js

@@ -16,8 +16,8 @@ const T0 = Date.now(); const ts = () => ((Date.now() - T0) / 1000).toFixed(1).pa
 const check = (name, cond, info) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${ts()}  ${name}${info !== undefined ? '  ' + JSON.stringify(info) : ''}`); if (!cond) { failures++; if (diagHook) diagHook(name); } };
 let diagHook = null, wd = false, wdDumped = false;
 const note = (name, info) => console.log(`INFO  ${name}  ${JSON.stringify(info)}`);
-// the speech model steps alone can take ~6 minutes on a GitHub runner; the workflow step allows 15
-setTimeout(() => { console.log('FAIL  whole test timed out'); process.exit(1); }, 14 * 60 * 1000).unref();
+// the speech steps alone can take 10 minutes on a GitHub runner (model download speed varies a lot); the workflow step allows 26
+setTimeout(() => { console.log('FAIL  whole test timed out'); process.exit(1); }, 24 * 60 * 1000).unref();
 
 async function launch(tag) {
   const ud = path.join(tmp, tag); fs.mkdirSync(ud, { recursive: true });
@@ -378,15 +378,15 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
       await A.page.evaluate(() => { const c = C.allClips().find((x) => x.kind === 'audio' && /speech/.test(x.name)); C.select([c.id]); C.captions.open(); });
       await sleep(1500);
       await A.page.evaluate(() => { document.querySelector('#capModel [data-m="tiny"]').click(); document.querySelector('#capGo').click(); });
-      const made = await waitFor(A.page, () => C.allClips().some((c) => c.caption), null, 300000);
+      const made = await waitFor(A.page, () => C.allClips().some((c) => c.caption), null, 600000); // model download + transcription on a slow runner
       const words = await A.page.evaluate(() => C.allClips().filter((c) => c.caption).sort((a, b) => a.start - b.start).map((c) => c.text.content.replace(/\n/g, ' ')).join(' | '));
       check('auto captions: speech becomes animated captions', made && /welcome/i.test(words) && /channel/i.test(words), words);
-      const px = await A.page.evaluate(() => { const c = C.allClips().find((x) => x.caption); const cv = document.createElement('canvas'); cv.width = 640; cv.height = 360; const x = cv.getContext('2d'); C.renderFrame(x, c.start + 0.3, 640, 360, C.engine.getSrc); const d = x.getImageData(0, 0, 640, 360).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] > 200) n++; return n; });
+      const px = !made ? 0 : await A.page.evaluate(() => { const c = C.allClips().find((x) => x.caption); const cv = document.createElement('canvas'); cv.width = 640; cv.height = 360; const x = cv.getContext('2d'); C.renderFrame(x, c.start + 0.3, 640, 360, C.engine.getSrc); const d = x.getImageData(0, 0, 640, 360).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] > 200) n++; return n; });
       check('captions are drawn on the video', px > 300, px);
       // edit by transcript: hear the clip, cut its first word, the clip gets shorter
       const before = await A.page.evaluate(() => C.allClips().filter((x) => x.kind === 'audio' && /speech/.test(x.name)).reduce((a, x) => a + x.duration, 0));
       await A.page.evaluate(() => { const c = C.allClips().find((x) => x.kind === 'audio' && /speech/.test(x.name)); C.select([c.id]); C.smart.transcriptEditor(); });
-      const got = await waitFor(A.page, () => document.querySelectorAll('.tx-w').length > 3, null, 180000);
+      const got = await waitFor(A.page, () => document.querySelectorAll('.tx-w').length > 3, null, 300000);
       const tx = got ? await A.page.evaluate(() => [...document.querySelectorAll('.tx-w')].map((w) => w.textContent).join(' ')) : '';
       check('edit by transcript: shows the words', got && /channel/i.test(tx), tx);
       if (got) {
