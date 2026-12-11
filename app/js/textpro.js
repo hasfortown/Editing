@@ -65,23 +65,37 @@
     setTimeout(() => { q.focus(); const on = list.querySelector('.fm-it.on'); if (on) on.scrollIntoView({ block: 'center' }); });
   };
 
-  // ---------- live previews for the text-animation gallery ----------
+  // ---------- previews for the text-animation gallery ----------
+  // Each chip shows a still frame, and plays while the pointer is on it (like the effect and transition cards).
+  // Playing all of them all the time kept the CPU busy for as long as a text clip was selected.
   const pvs = new Set(); let raf = 0;
-  C.motionPreview = (cv, preset) => { pvs.add({ cv, x: cv.getContext('2d'), preset }); if (!raf) raf = requestAnimationFrame(loop); };
+  const SPAN = 2.6, STILL = 1.4; // at 1.4 s every motion has brought its text fully in
+  const kick = () => { if (!raf) raf = requestAnimationFrame(loop); };
+  C.motionPreview = (cv, preset) => {
+    const p = { cv, x: cv.getContext('2d'), preset, hot: false, drawn: false };
+    pvs.add(p);
+    const host = cv.parentElement || cv;
+    host.addEventListener('pointerenter', () => { p.hot = true; p.t0 = performance.now(); kick(); });
+    host.addEventListener('pointerleave', () => { p.hot = false; p.drawn = false; kick(); });
+    kick();
+  };
+  function draw(p, local, ink, acc) {
+    const { cv, x, preset } = p; const W = cv.width, H = cv.height;
+    if (!p.clip) p.clip = { id: 'pv', kind: 'text', duration: 99, text: Object.assign(C.defaultText(), { content: 'Make it\n*move*', size: 150, strokeWidth: 0, shadow: 0, lineHeight: 1.05, hlColor: acc }, preset.p, { charOut: 'none' }) };
+    p.clip.text.color = ink; p.clip.text.hlColor = acc;
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H);
+    const ms = C.contentSize(p.clip, 1920, 1080, x); const k = Math.min((W * 0.8) / ms.w, (H * 0.82) / ms.h);
+    x.save(); x.translate(W / 2, H / 2); x.scale(k, k); C.textFX.draw(x, p.clip, ms, 1, local); x.restore();
+  }
   function loop(now) {
-    raf = 0; let alive = 0;
+    raf = 0; let hot = 0;
     const st = getComputedStyle(document.documentElement);
     const ink = (st.getPropertyValue('--text') || '#ffffff').trim() || '#ffffff', acc = (st.getPropertyValue('--accent') || '#19d3c5').trim();
     for (const p of pvs) {
-      if (!p.cv.isConnected) { pvs.delete(p); continue; } alive++;
-      const { cv, x, preset } = p; const W = cv.width, H = cv.height;
-      const span = 2.6; const local = (now / 1000 + (preset.i || 0) * 0.13) % span;
-      if (!p.clip) p.clip = { id: 'pv', kind: 'text', duration: 99, text: Object.assign(C.defaultText(), { content: 'Make it\n*move*', size: 150, strokeWidth: 0, shadow: 0, lineHeight: 1.05, hlColor: acc }, preset.p, { charOut: 'none' }) };
-      p.clip.text.color = ink; p.clip.text.hlColor = acc;
-      x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H);
-      const ms = C.contentSize(p.clip, 1920, 1080, x); const k = Math.min((W * 0.8) / ms.w, (H * 0.82) / ms.h);
-      x.save(); x.translate(W / 2, H / 2); x.scale(k, k); C.textFX.draw(x, p.clip, ms, 1, local); x.restore();
+      if (!p.cv.isConnected) { pvs.delete(p); continue; }
+      if (p.hot) { hot++; draw(p, ((now - p.t0) / 1000) % SPAN, ink, acc); }
+      else if (!p.drawn) { draw(p, STILL, ink, acc); p.drawn = true; }
     }
-    if (alive) raf = requestAnimationFrame(loop);
+    if (hot) raf = requestAnimationFrame(loop);
   }
 })(window.C);

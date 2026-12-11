@@ -40,6 +40,7 @@ A fast, clean multi-track video editor for Windows. It has a modern dark interfa
   - **Use your Windows accent colour:** pick the Windows swatch in **Appearance → Colours**, and Cutroom follows it when you change it in Windows.
   - The top bar fits smaller windows and laptop screens. Labels tuck away into icons (hover for a tip) instead of squashing the project name.
   - The **Project Overview** in the inspector now updates straight away when you add media or clips.
+- **⚡ Lighter on your PC:** Cutroom no longer keeps the processor busy while you look at a selected text clip. The text animation previews now play when you point at them, like the effect and transition cards. That leaves more power for playback, exports and captions, and is easier on laptop batteries.
 
 ## What's new in 1.21
 

@@ -211,6 +211,20 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
       if (!asked || gp.isError) console.log('      connector log: ' + mc.err().slice(-600));
     }
 
+    // ---- nothing keeps the CPU busy while Cutroom sits idle (a hidden spinner once did, and slowed everything after it)
+    {
+      await A.page.evaluate(() => C.select([]));
+      await sleep(3000);
+      const busy = await A.page.evaluate(() => new Promise((res) => {
+        const forever = document.getAnimations().filter((a) => a.playState === 'running' && a.effect && a.effect.getTiming().iterations === Infinity)
+          .map((a) => { const t = a.effect.target; return (a.animationName || '?') + ' on ' + (t ? t.tagName.toLowerCase() + (t.id ? '#' + t.id : '') + (typeof t.className === 'string' && t.className ? '.' + t.className.split(' ')[0] : '') : '?'); });
+        let draws = 0; const P = CanvasRenderingContext2D.prototype, keep = {};
+        for (const k of ['drawImage', 'fillText', 'fillRect', 'putImageData']) { keep[k] = P[k]; P[k] = function (...a) { if (this.canvas && this.canvas.isConnected) draws++; return keep[k].apply(this, a); }; }
+        setTimeout(() => { Object.assign(P, keep); res({ forever, draws }); }, 1500);
+      }));
+      check('nothing keeps animating while Cutroom sits idle', busy.forever.length === 0 && busy.draws < 30, busy);
+    }
+
     // keep the session part below the same as before: drop the processed copies (unused after the undos)
     const dropped = await A.page.evaluate(() => { let n = 0; C.act('Tidy media', () => { const used = new Set(C.allClips().map((c) => c.mediaId)); for (const id of Object.keys(C.project.media)) if (!used.has(id) && /processed/i.test(C.mediaPath(C.project.media[id]) || '')) { delete C.project.media[id]; n++; } }); return n; });
     note('processed copies removed before the session test', dropped);
