@@ -1,7 +1,7 @@
 {
   "name": "cutroom",
   "productName": "Cutroom",
-  "version": "1.21.0",
+  "version": "1.22.0",
   "description": "Cutroom - a fast, clean multi-track video editor",
   "main": "electron/main.js",
   "author": "Cutroom",
@@ -103,6 +103,10 @@
         {
           "from": "vendor/ffmpeg/win32/LICENSE.txt",
           "to": "ffmpeg/LICENSE.txt"
+        },
+        {
+          "from": "electron/mcp-server.js",
+          "to": "mcp/cutroom-mcp.js"
         }
       ]
     },

@@ -4,7 +4,7 @@
   const N = window.native;
   const U = (C.updates = { state: null });
   const LS = 'cutroom.updates';
-  const pref = { auto: true, soon: true, skip: null, last: 0, seenVersion: null, toasted: null, cache: null };
+  const pref = { auto: true, soon: true, notify: true, skip: null, last: 0, seenVersion: null, toasted: null, notified: null, soonNotified: null, cache: null };
   try { Object.assign(pref, JSON.parse(localStorage.getItem(LS) || '{}')); } catch (_) {}
   const save = () => { try { localStorage.setItem(LS, JSON.stringify(pref)); } catch (_) {} };
   U.pref = pref;
@@ -49,14 +49,65 @@
         save();
       }
       U.state = r; render(); C.emit('updates', r);
-      if (r.ok && r.available && !manual && pref.toasted !== r.latest.version && pref.skip !== r.latest.version) {
-        pref.toasted = r.latest.version; save();
-        C.toast(`Cutroom ${C.esc(r.latest.version)} is out — click Update at the top to install it`, 'info', 7000);
-      }
+      if (r.ok) announce(r, manual);
       return r;
     })();
     try { return await checking; } finally { checking = null; }
   };
+
+  // ---- telling the person: banner, the bell, a Windows notification and a taskbar badge
+  const vparts = (v) => String(v || '').split(/[.-]/).map((n) => parseInt(n, 10) || 0);
+  const cmp = (a, b) => { const x = vparts(a), y = vparts(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
+  U.cmp = cmp;
+  // the headline of each main point in a version's notes: "Claude helps edit · Alerts for new versions"
+  U.highlights = (notes, v) => {
+    if (!notes) return '';
+    const mm = String(v || '').split('.').slice(0, 2).join('\\.');
+    const m = mm && notes.match(new RegExp(`##\\s*What's new in ${mm}(?:\\.\\d+)?\\b[\\s\\S]*?(?=\n##\\s|$)`, 'i'));
+    const src = m ? m[0] : notes;
+    const heads = [...src.matchAll(/^[-*]\s+(.*)$/gm)].map((x) => x[1]).slice(0, 3).map((b) => {
+      const bold = b.match(/\*\*([^*]+)\*\*/);
+      return (bold ? bold[1] : b.split(/[.:]/)[0]).replace(/[`_*]/g, '').replace(/[:.]\s*$/, '').replace(/^[^\p{L}\p{N}]+/u, '').trim();
+    }).filter(Boolean);
+    const out = heads.join(' · ');
+    return out.length > 150 ? out.slice(0, 147) + '…' : out;
+  };
+  function announce(r, manual) {
+    const NT = C.notices; if (!NT) return;
+    const cur = r.current || current;
+    // old news: versions you already have
+    NT.remove((x) => /^(new|ready|soon):/.test(x.id) && cur && cmp(x.id.split(':')[1], cur) <= 0);
+    const L = r.available && r.latest && pref.skip !== r.latest.version ? r.latest : null;
+    if (L) {
+      const v = L.version, hl = U.highlights(L.notes, v);
+      const one = !!(r.windows && L.asset);
+      NT.push({ id: 'new:' + v, kind: 'new', title: `Cutroom ${v} is out`, text: hl || 'A new version is ready to install.', act: 'updates', actLabel: one ? 'Update' : "See what's new" });
+      if (!(dl && dl.path)) NT.banner({ id: 'new:' + v, kind: 'new', title: `Cutroom ${v} is out`, text: hl || 'See what changed and update in one click.', buttons: [{ label: "What's new", act: 'updates' }, { label: one ? 'Update now' : 'Get it', primary: true, act: one ? 'updateNow' : 'updates' }] });
+      NT.badge(true, `Cutroom ${v} is out`);
+      if (!manual && pref.notify && pref.notified !== v) {
+        pref.notified = v; save();
+        NT.os({ title: `Cutroom ${v} is out`, body: (hl ? hl + '\n' : '') + (one ? 'Click to update — it takes one click and keeps your work.' : 'Click to see what changed.'), tag: 'updates' });
+      }
+    } else if (!(dl && dl.path)) NT.badge(false);
+    const S = r.upcoming;
+    if (S && pref.soon && !(L && cmp(S.version, L.version) <= 0) && !(cur && cmp(S.version, cur) <= 0)) {
+      const tested = S.state === 'tested';
+      const hl = U.highlights(S.notes, S.version);
+      NT.push({ id: 'soon:' + S.version, kind: 'soon', title: `Coming soon: Cutroom ${S.version}`, text: (tested ? 'Passed its Windows tests — almost ready. ' : 'Being tested right now. ') + (hl || ''), act: 'soon', actLabel: "See what's coming" });
+      if (!L) NT.banner({ id: 'soon:' + S.version, kind: 'soon', title: `Cutroom ${S.version} is coming soon`, text: hl || (tested ? 'It passed its Windows tests and is almost ready.' : 'It is being tested right now.'), buttons: [{ label: "See what's coming", act: 'soon' }] });
+      if (!manual && pref.notify && tested && pref.soonNotified !== S.version) {
+        pref.soonNotified = S.version; save();
+        NT.os({ title: `Cutroom ${S.version} is almost ready`, body: (hl ? hl + '\n' : '') + 'It passed its Windows tests. Cutroom will tell you when you can install it.', tag: 'soon' });
+      }
+    }
+  }
+  if (C.notices) {
+    C.notices.action('updates', () => U.open());
+    C.notices.action('soon', () => U.open({ soon: true }));
+    C.notices.action('updateNow', async () => { await U.open(); if (U.state && U.state.available) U.download(); });
+    C.notices.action('install', () => U.install());
+    C.notices.action('whatsnew', () => U.whatsNew(true));
+  }
 
   // ---- download & install
   U.download = async () => {
@@ -67,7 +118,16 @@
     const res = await N.updateDownload(a);
     dl = res.ok ? { path: res.path, verified: res.verified } : res.cancelled ? null : { error: res.error };
     render();
-    if (res.ok) C.toast(`Cutroom ${C.esc(r.latest.version)} is downloaded${res.verified ? ' and checked' : ''} — install it whenever you like`, 'ok', 4000);
+    if (res.ok) {
+      C.toast(`Cutroom ${C.esc(r.latest.version)} is downloaded${res.verified ? ' and checked' : ''} — install it whenever you like`, 'ok', 4000);
+      if (C.notices) {
+        const v = r.latest.version;
+        C.notices.push({ id: 'ready:' + v, kind: 'ready', title: `Cutroom ${v} is ready to install`, text: 'Your work is saved first, then Cutroom restarts into the new version.', act: 'install', actLabel: 'Install & restart' });
+        C.notices.hideBanner(true);
+        C.notices.banner({ id: 'ready:' + v, kind: 'ready', title: `Cutroom ${v} is ready to install`, text: 'Your work is saved first, then Cutroom opens again by itself.', buttons: [{ label: 'Later', act: 'none' }, { label: 'Install & restart', primary: true, act: 'install' }] });
+        C.notices.os({ title: `Cutroom ${v} is ready to install`, body: 'Click to install it — your work is saved first.', tag: 'updates' });
+      }
+    }
     else if (!res.cancelled) C.toast('Update download failed: ' + C.esc(res.error || ''), 'err', 5000);
   };
   U.cancel = () => N.updateCancel && N.updateCancel();
@@ -121,6 +181,7 @@
         <div class="upd-opts">
           <label class="ph-chk"><input type="checkbox" data-p="auto"> Check for updates when Cutroom starts</label>
           <label class="ph-chk"><input type="checkbox" data-p="soon"> Show versions that are coming soon</label>
+          <label class="ph-chk"><input type="checkbox" data-p="notify"> Tell me with a Windows notification when a new version is out</label>
           <span class="hint upd-last"></span><button class="btn" data-a="recheck">${C.icon('refresh')}<span>Check now</span></button>
         </div>
         <p class="hint upd-privacy">Cutroom only asks GitHub for its public list of releases — nothing about you or your projects is sent. Installers are downloaded from this project's GitHub releases and checked against GitHub's checksum before they run.</p>
@@ -197,8 +258,10 @@
     if (pref.auto) await U.check(false); else render();
     if (current && pref.seenVersion !== current) {
       pref.seenVersion = current; save();
+      if (updated && C.notices) C.notices.push({ id: 'now:' + current, kind: 'info', title: `You're on Cutroom ${current}`, text: 'See what changed in this version.', act: 'whatsnew', actLabel: "What's new" });
       if (updated && !C.modalOpen()) U.whatsNew(false);
     }
   }, +(localStorage.getItem('cutroom.updDelay') || 5000));
-  setInterval(() => { if (pref.auto && Date.now() - pref.last > 6 * 3600e3) U.check(false); }, 30 * 60e3);
+  // keep looking while Cutroom stays open (every 3 hours), so the news arrives without restarting
+  setInterval(() => { if (pref.auto && Date.now() - pref.last > 3 * 3600e3) U.check(false); }, 20 * 60e3);
 })(window.C);

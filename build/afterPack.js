@@ -21,5 +21,9 @@ module.exports = async function afterPack(ctx) {
   vi.outputToResourceEntries(res.entries);
   res.outputResource(pe);
   fs.writeFileSync(exe, Buffer.from(pe.generate()));
+  // the Claude connector (resources\mcp) reports this version to Claude without opening app.asar
+  const mcpDir = path.join(ctx.appOutDir, 'resources', 'mcp');
+  fs.mkdirSync(mcpDir, { recursive: true });
+  fs.writeFileSync(path.join(mcpDir, 'version.json'), JSON.stringify({ version: ctx.packager.appInfo.version }));
   console.log('  • stamped icon & version info into', path.basename(exe));
 };

@@ -18,11 +18,11 @@
       <button class="menu-btn" data-menu="smart">Smart</button>
       <button class="menu-btn" data-menu="help">Help</button>
     </div>
-    <div class="seg mode-switch" id="modeSwitch"><button data-m="video" class="on">🎬 Video</button><button data-m="photo">🖼️ Photo</button><button data-m="anim">✏️ Animate</button></div>
+    <div class="seg mode-switch" id="modeSwitch"><button data-m="video" class="on" data-tip="Video editor">🎬 <span class="lbl">Video</span></button><button data-m="photo" data-tip="Photo editor">🖼️ <span class="lbl">Photo</span></button><button data-m="anim" data-tip="Frame-by-frame animation">✏️ <span class="lbl">Animate</span></button></div>
     <div class="title-wrap"><input id="projectName" class="project-name" spellcheck="false" value="Untitled project"><span id="saveState" class="save-state">Saved</span></div>
     <div class="top-right">
       <div id="collabAvatars" style="display:flex;align-items:center;padding-left:6px"></div>
-      <button class="btn" id="btnCollab" data-tip="Edit together with friends using a join code"><span class="ico" data-icon="users"></span>Collaborate</button>
+      <button class="btn" id="btnCollab" data-tip="Edit together with friends using a join code"><span class="ico" data-icon="users"></span><span class="lbl">Collaborate</span></button>
       <div class="sep"></div>
       <button class="icon-btn" id="btnTheme" data-tip="Appearance & themes"></button>
       <button class="icon-btn" id="btnPalette" data-tip="Command palette (Ctrl+K)"></button>
@@ -37,7 +37,7 @@
         <option value="4:3">4:3 Classic</option>
         <option value="21:9">21:9 Cinema</option>
       </select>
-      <button class="btn primary" id="btnExport"><span class="ico" data-icon="export"></span>Export</button>
+      <button class="btn primary" id="btnExport" data-tip="Export video (Ctrl+E)"><span class="ico" data-icon="export"></span><span class="lbl">Export</span></button>
     </div>
   </header>
 
@@ -215,7 +215,10 @@
   <script src="js/collab-friends.js"></script>
   <script src="js/anim.js"></script>
   <script type="module" src="js/anim3d.js"></script>
+<script src="js/notices.js"></script>
 <script src="js/updates.js"></script>
+<script src="js/claude.js"></script>
+<script src="js/statusbar.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

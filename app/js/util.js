@@ -118,6 +118,7 @@ window.C = window.C || {};
     beat: '<path d="M2 12h3l2-6 3 12 3-9 2 6 2-3h5"/>',
     wand2: '<path d="m15 4 5 5L9 20H4v-5z"/><path d="m13 6 5 5"/><path d="M3 3h2M4 2v2M20 14h2M21 13v2"/>',
     curve: '<path d="M4 19C11 19 9 5 20 5"/><path d="M4 19l4.5-6M20 5l-4.5 6" opacity=".45"/><circle cx="8.5" cy="13" r="1.4"/><circle cx="15.5" cy="11" r="1.4"/>',
+    bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
     refresh: '<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/>',
   };
   C.icon = (name, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>`;

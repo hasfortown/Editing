@@ -29,6 +29,7 @@
       e.stopImmediatePropagation(); ta.focus(); if (I._typedFresh) ta.select(); I._typedFresh = false;
     }, true);
     C.on('collab', () => { if (!C.selection.size) I.render(true); });
+    C.on('media', () => { if (!C.selection.size) refresh(); });
     I.render();
   };
 
@@ -825,8 +826,10 @@
     color(sec, 'Background', () => s.bg, (v) => { s.bg = v; });
 
     const stats = section(body, 'Overview');
-    const nClips = C.allClips().length, nMedia = Object.keys(p.media).length;
-    stats.appendChild(C.h(`<div class="shortcut-list"><span>Duration</span><b>${C.fmtTC(C.duration(), s.fps)}</b><span>Clips</span><b>${nClips}</b><span>Media files</span><b>${nMedia}</b><span>Tracks</span><b>${p.trackOrder.length}</b></div>`));
+    const box = C.h('<div class="shortcut-list"></div>'); stats.appendChild(box);
+    // kept up to date as clips and media come and go (the panel itself isn't rebuilt for that)
+    const fill = () => { const q = C.project, ss = q.settings; box.innerHTML = `<span>Duration</span><b>${C.fmtTC(C.duration(), ss.fps)}</b><span>Clips</span><b>${C.allClips().length}</b><span>Media files</span><b>${Object.keys(q.media).length}</b><span>Tracks</span><b>${q.trackOrder.length}</b>`; };
+    fill(); refreshers.push(fill);
 
     const col = section(body, 'Collaborate');
     const cs = C.collab && C.collab.status ? C.collab.status() : null;

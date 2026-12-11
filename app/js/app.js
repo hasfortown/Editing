@@ -39,6 +39,9 @@
     const pend = await N.pendingOpen();
     if (pend) A.openProjectPath(pend); else C.home.show();
     N.onOpenFile((f) => A.openProjectPath(f));
+    C.notices && C.notices.init();
+    C.statusBar && C.statusBar.init();
+    C.claude && C.claude.init();
     const info = await N.info();
     if (!info.ffmpeg) C.toast('FFmpeg was not found — import of unusual formats and exporting will not work.', 'err', 8000);
   };
@@ -381,6 +384,8 @@
       },
       smart: () => C.smart.TOOLS.map((t) => ({ label: `${t.ico}  ${t.name}`, action: t.run })),
       help: () => [
+        { label: 'Claude — let Claude help you edit…', icon: 'sparkles', action: () => C.claude.open() },
+        '-',
         { label: 'Appearance & themes…', icon: 'sparkles', action: () => C.theme.open() },
         { label: 'Focus mode', icon: 'focus', key: '`', action: () => C.focusMode.toggle() },
         { label: 'Keyboard shortcuts', icon: 'keyboard', key: '?', action: () => A.showShortcuts() },

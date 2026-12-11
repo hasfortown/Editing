@@ -35,6 +35,36 @@ $cmdKey = 'HKCU:\Software\Classes\cutroom\shell\open\command'
 $cmd = if (Test-Path $cmdKey) { (Get-ItemProperty $cmdKey).'(default)' } else { '' }
 Check 'cutroom:// join links open Cutroom' ($cmd -like "*Cutroom.exe*%1*") "($cmd)"
 
+# Claude connector: Claude Desktop runs the installed Cutroom.exe in node mode with resources\mcp\cutroom-mcp.js
+$mcp = Join-Path $dir 'resources\mcp\cutroom-mcp.js'
+Check 'Claude connector is installed' (Test-Path $mcp) $mcp
+if (Test-Path $mcp) {
+  $psi = New-Object System.Diagnostics.ProcessStartInfo
+  $psi.FileName = $exe
+  $psi.Arguments = '"' + $mcp + '"'
+  $psi.UseShellExecute = $false
+  $psi.CreateNoWindow = $true
+  $psi.RedirectStandardInput = $true
+  $psi.RedirectStandardOutput = $true
+  $psi.RedirectStandardError = $true
+  $psi.EnvironmentVariables['ELECTRON_RUN_AS_NODE'] = '1'
+  $psi.EnvironmentVariables['CUTROOM_USER_DATA'] = Join-Path $env:RUNNER_TEMP 'cutroom-mcp-check'
+  $mp = [System.Diagnostics.Process]::Start($psi)
+  $mp.StandardInput.WriteLine('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"installer-check","version":"1"}}}')
+  $mp.StandardInput.WriteLine('{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}')
+  $mp.StandardInput.Flush()
+  $lines = @()
+  for ($i = 0; $i -lt 2; $i++) { $t = $mp.StandardOutput.ReadLineAsync(); if ($t.Wait(30000)) { $lines += $t.Result } }
+  $r1 = $null; $r2 = $null
+  try { $r1 = $lines[0] | ConvertFrom-Json; $r2 = $lines[1] | ConvertFrom-Json } catch { }
+  Check 'the installed Cutroom.exe answers Claude (MCP) with its version' ($null -ne $r1 -and $r1.result.serverInfo.name -eq 'cutroom' -and $r1.result.serverInfo.version -eq $ver) "($($r1.result.serverInfo.name) $($r1.result.serverInfo.version))"
+  Check 'the installed connector lists its 26 tools' ($null -ne $r2 -and $r2.result.tools.Count -eq 26) "($($r2.result.tools.Count))"
+  $mp.StandardInput.Close()
+  if (!$mp.WaitForExit(10000)) { $mp.Kill() }
+  Check 'the connector closes when Claude does' ($mp.HasExited) ''
+  if ($null -eq $r1) { Write-Host ('connector stderr: ' + $mp.StandardError.ReadToEnd()) }
+}
+
 # 2) the installed app starts and stays up
 $env:CUTROOM_USER_DATA = Join-Path $env:RUNNER_TEMP 'cutroom-installed-check'
 $app = Start-Process -FilePath $exe -PassThru

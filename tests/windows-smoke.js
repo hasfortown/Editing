@@ -53,6 +53,18 @@ async function diag(x) {
   } catch (e) { console.log(`DIAG  [${x.tag}] evaluate failed: ${e.message}`); }
   console.log(`DIAG  [${x.tag}] last log lines:\n` + x.lines.slice(-40).join('\n'));
 }
+// a tiny MCP client: talks to Cutroom's Claude connector the way Claude Desktop does (stdin/stdout, one JSON per line)
+function mcpClient(spec, extraEnv = {}) {
+  const { spawn } = require('child_process');
+  const p = spawn(spec.command, spec.args, { env: { ...process.env, ...spec.env, ...extraEnv }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  let buf = '', id = 0, err = ''; const waiters = new Map();
+  p.stdout.setEncoding('utf8');
+  p.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); if (!line.trim()) continue; let m; try { m = JSON.parse(line); } catch (_) { continue; } if (m.id != null && waiters.has(m.id)) { waiters.get(m.id)(m); waiters.delete(m.id); } } });
+  p.stderr.on('data', (d) => { err += d; });
+  const req = (method, params, ms = 90000) => new Promise((res) => { const i = ++id; waiters.set(i, res); p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: i, method, params }) + '\n'); setTimeout(() => res({ error: { message: 'timeout ' + method } }), ms); });
+  const call = async (name, args = {}) => { const r = await req('tools/call', { name, arguments: args }); return r.result || { isError: true, content: [{ type: 'text', text: JSON.stringify(r.error) }] }; };
+  return { p, req, call, err: () => err };
+}
 const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { timeout: ms }).then(() => true).catch(() => false);
 
 (async () => {
@@ -75,6 +87,8 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
     res.writeHead(404); res.end();
   });
   await new Promise((r) => gh.listen(0, '127.0.0.1', r));
+  process.env.CUTROOM_CLAUDE_CONFIG = path.join(tmp, 'claude_desktop_config.json');
+  fs.writeFileSync(process.env.CUTROOM_CLAUDE_CONFIG, JSON.stringify({ mcpServers: { other: { command: 'x' } } }));
   process.env.CUTROOM_UPDATE_API = `http://127.0.0.1:${gh.address().port}`; process.env.CUTROOM_UPDATE_DL = `http://127.0.0.1:${gh.address().port}/dl/`;
 
   const A = await launch('host'), B = await launch('guest');
@@ -160,6 +174,40 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
       check('updates: the download is checked against its fingerprint', dl.ok && dl.verified && fs.statSync(dl.path).size === blob.length, dl);
       const bad = await A.page.evaluate(() => window.native.updateDownload({ url: 'https://example.com/Cutroom-Setup-99.0.0.exe', size: 5 }));
       check('updates: files from anywhere else are refused', !bad.ok, bad);
+    }
+
+    // ---- alerts: a Windows notification and a badge on the taskbar button
+    const al = await A.page.evaluate(async () => ({ n: await window.native.alertNotify({ title: 'Cutroom test', body: 'Checking notifications work', tag: 'updates', silent: true }), b: await window.native.alertBadge(null) }));
+    check('alerts: Windows notification + taskbar badge work', (!WIN || (al.n && al.n.ok)) && al.b === true, al);
+
+    // ---- Claude connector: Claude Desktop starts Cutroom's own program in node mode and talks over stdin/stdout
+    {
+      const spec = (await A.page.evaluate(() => window.native.claudeState())).launch;
+      const mc = mcpClient(spec);
+      const init = await mc.req('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'Claude Desktop', version: 'test' } });
+      check('Claude connector: answers MCP over stdin/stdout', !!(init.result && init.result.serverInfo && init.result.serverInfo.name === 'cutroom'), init.error || (init.result && init.result.serverInfo));
+      const tl = await mc.req('tools/list', {});
+      check('Claude connector: lists its 26 tools', !!(tl.result && tl.result.tools.length === 26), tl.result && tl.result.tools.length);
+      // Claude is off: asking for the project makes Cutroom ask the person; they click Allow and the call goes through
+      const first = mc.call('get_project');
+      const asked = await waitFor(A.page, () => !!document.querySelector('.claude-knock'), null, 60000);
+      check('Claude connector: Cutroom asks "let Claude help?" when Claude knocks', asked);
+      if (asked) await A.page.click('.claude-knock [data-a="yes"]');
+      const gp = await first; let proj = null; try { proj = JSON.parse(gp.content[0].text); } catch (_) {}
+      check('Claude connector: after Allow, Claude can read the project', !!(proj && proj.canvas && proj.tracks_top_to_bottom), gp.isError ? gp.content : undefined);
+      const added = await mc.call('add_text', { text: 'Claude was here', style: 'Title', start: 0, duration: 2, animation_in: 'pop' });
+      const look = await mc.call('look_at_frame', { time: 0.9, size: 480 });
+      const img = (look.content || []).find((c) => c.type === 'image'); const jpg = img ? Buffer.from(img.data, 'base64') : null;
+      check('Claude connector: adds text and sees the frame', !added.isError && !!jpg && jpg[0] === 0xff && jpg[1] === 0xd8, added.isError ? added.content : jpg && jpg.length);
+      const labels = await A.page.evaluate(() => C.history.undo.slice(-2).map((e) => e.label));
+      check('Claude connector: its change is one undo step labelled "Claude: …"', labels.some((l) => /^Claude: Add text/.test(l)), labels);
+      const cfg = await A.page.evaluate(() => window.native.claudeAddToDesktop());
+      const j = JSON.parse(fs.readFileSync(process.env.CUTROOM_CLAUDE_CONFIG, 'utf8'));
+      check('Claude connector: "Add to Claude Desktop" writes a working entry and keeps the others', cfg.ok && j.mcpServers.other && j.mcpServers.cutroom && j.mcpServers.cutroom.command === spec.command, cfg.error);
+      // put everything back the way it was for the session checks below
+      await A.page.evaluate(async () => { while (C.history.undo.length && /^Claude: /.test(C.history.undo[C.history.undo.length - 1].label)) C.undo(); C._modalClose && C._modalClose(); await C.claude.setEnabled(false); });
+      mc.p.stdin.end();
+      if (!asked || gp.isError) console.log('      connector log: ' + mc.err().slice(-600));
     }
 
     // keep the session part below the same as before: drop the processed copies (unused after the undos)

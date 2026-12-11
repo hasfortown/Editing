@@ -1,5 +1,5 @@
 // Cutroom — Electron main process
-const { app, BrowserWindow, ipcMain, dialog, protocol, shell, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, protocol, shell, nativeTheme, systemPreferences } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const fsp = require('fs/promises');
@@ -147,6 +147,10 @@ app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(
 
 // ---------- Helpers ----------
 const userDir = () => app.getPath('userData');
+// Claude (or any MCP app) can help edit — off until the person switches it on (see claude-bridge.js)
+const claude = gotLock ? require('./claude-bridge').create({ app, ipcMain, getWin: () => win, userDir }) : null;
+// Windows notifications + taskbar badge (new versions)
+if (gotLock) require('./alerts').create({ app, ipcMain, getWin: () => win, send: (ch, ...a) => { if (win && !win.isDestroyed()) win.webContents.send(ch, ...a); } });
 const proxyDir = () => path.join(userDir(), 'proxies');
 
 function runFFmpeg(args, { onStderr, onStdout, onSpawn, cwd } = {}) {
@@ -297,6 +301,10 @@ ipcMain.handle('backup:save', async (_e, name, text) => {
 });
 ipcMain.handle('shell:showItem', async (_e, p) => { shell.showItemInFolder(p); return true; });
 ipcMain.handle('shell:openPath', async (_e, p) => shell.openPath(p));
+// the accent colour picked in Windows (or macOS) settings, for "match my Windows colour"
+const sysAccent = () => { try { const c = systemPreferences.getAccentColor && systemPreferences.getAccentColor(); return /^[0-9a-f]{6}/i.test(c || '') ? '#' + c.slice(0, 6).toLowerCase() : null; } catch (_) { return null; } };
+ipcMain.handle('app:accent', async () => sysAccent());
+try { if (process.platform === 'win32' || process.platform === 'darwin') systemPreferences.on('accent-color-changed', () => { const c = sysAccent(); if (c) sendToWin('app:accent', c); }); } catch (_) {}
 ipcMain.handle('app:info', async () => ({ version: app.getVersion(), ffmpeg: FFMPEG_OK, ffmpegMajor: FFMPEG_MAJOR, platform: process.platform }));
 
 // ---------- IPC: updates (reads Cutroom's public GitHub releases — nothing about you is sent) ----------

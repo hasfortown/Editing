@@ -17,6 +17,28 @@ A fast, clean multi-track video editor for Windows. It has a modern dark interfa
 
 - **Cutroom updates itself.** It checks GitHub quietly when it starts (only the version number is fetched, nothing about you is sent). When a new version is out, an **Update** button appears at the top. Click it to download the installer, check it hasn't been tampered with, and restart into the new version with your project saved. You can also use **Help → Check for updates…**.
 - **See what's coming next.** When the next version has passed all its Windows tests, it appears at the top of the [Releases page](https://github.com/hasfortown/Editing/releases) as **"Coming soon: Cutroom X"** with its list of changes. Cutroom's home screen shows it too. It turns into a normal release when it's ready to download.
+- **Get told about new versions.** Cutroom shows a banner and a Windows notification when a new version is out (you can switch the notification off). To get an email from GitHub too, click **Watch → Custom → Releases** at the top of this page.
+
+## What's new in 1.22
+
+- **🤖 Let Claude help you edit:** Cutroom now has a built-in connector, so Claude (Claude Desktop or Claude Code) can work on your project with you. It's **off until you switch it on**.
+  - Click the **Claude** button (the sparkles at the top) or **Help → Claude**, and flip the switch. **Add to Claude Desktop** sets it up in one click, then restart Claude Desktop. For Claude Code there's a ready-made command to copy.
+  - **You choose how much Claude can do:** **Look only** (it can see your project but change nothing), **Ask me first** (a card pops up for each change, with Allow and Decline) or **Can edit**.
+  - Claude can **see your video** frame by frame, **read what's said** in your clips, find pauses, cut out stretches, split, trim and move clips, add text, animations, keyframes with curves, transitions, filters, effects and markers, and save. It knows 26 tools in all.
+  - **Every change Claude makes is one undo step** named "Claude: …", so **Ctrl+Z** takes it back. Clips Claude has just changed glow orange so you can spot them.
+  - If Cutroom isn't open when Claude needs it, Claude opens it for you. If the connector is switched off, Cutroom asks once whether to allow it.
+  - **Safe by design:** it only listens on your own PC (nothing from the network or from websites can reach it), it needs a secret key that changes every time Cutroom starts, and Claude can't delete or move files on your computer: it can only import files into your project and save the project you have open. Exporting is always up to you. The Claude window shows a list of everything Claude has done.
+- **🔔 New version alerts:**
+  - When a new version is out, a **banner** under the top bar shows its highlights, with **What's new** and **Update now** buttons.
+  - A **Windows notification** tells you about it, once per version, if Cutroom isn't the window you're using. Click it to open the update window. You can switch these off in **Help → Check for updates…**.
+  - Cutroom's **taskbar icon gets a small badge** and flashes so you notice it.
+  - The new **🔔 bell** at the top keeps a list of updates, finished downloads and "Coming soon" versions, with a button for each one.
+  - When the next version passes its Windows tests, you hear about it too.
+- **🎨 A cleaner look, made for Windows:**
+  - A **status bar** along the bottom shows save state, canvas size and frame rate, project length, clip count, Claude, live collaboration, updates and your version. Click any part of it to jump to that setting.
+  - **Use your Windows accent colour:** pick the Windows swatch in **Appearance → Colours**, and Cutroom follows it when you change it in Windows.
+  - The top bar fits smaller windows and laptop screens. Labels tuck away into icons (hover for a tip) instead of squashing the project name.
+  - The **Project Overview** in the inspector now updates straight away when you add media or clips.
 
 ## What's new in 1.21
 
@@ -591,6 +613,10 @@ Video collaboration was re-tested end to end, and both copies stayed identical w
 - Edits sync live and media transfers automatically. Everyone's playhead and selected clips show with their name and color.
 - Your friends' computers must be able to reach yours, for example on the same home, school, or office network.
 - The first time, Windows Firewall asks for permission. Choose **Allow**.
+
+**Claude (optional)**
+- Switch on the **Claude** connector (the sparkles button at the top) to let Claude Desktop or Claude Code look at your project and help you edit it. It's off until you switch it on.
+- Choose **Look only**, **Ask me first** or **Can edit**. Every change Claude makes is one undo step.
 
 ## Keyboard shortcuts
 

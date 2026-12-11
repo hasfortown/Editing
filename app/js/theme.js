@@ -98,7 +98,7 @@
     const L = t.look || {}; let pal;
     if (L.preset === 'custom' && L.custom) { const k = L.custom; pal = { base: TH.build(k.hue, k.sat, k.scheme), accent: k.accent || hsl(k.hue + 170, 85, k.scheme === 'light' ? 44 : 60), accent2: k.accent2 }; }
     else pal = TH.PRESETS.find((p) => p.id === L.preset) || TH.PRESETS[0];
-    return { name: t.name, base: pal.base, accent: L.accent && L.accent !== 'none' ? L.accent : pal.accent, accent2: L.accent2 === 'none' ? null : L.accent2 || pal.accent2 };
+    return { name: t.name, base: pal.base, accent: L.accent && L.accent !== 'none' ? accOf(L.accent, pal.accent) : pal.accent, accent2: L.accent2 === 'none' ? null : L.accent2 || pal.accent2 };
   };
   TH.currentName = () => TH.palette().name + (cfg.follow ? ' · follows Windows' : '');
   const clipCols = (key, acc) => {
@@ -126,9 +126,13 @@
   TH.colors = () => colorsCache || (colorsCache = (() => { const s = getComputedStyle(document.documentElement); const g = (k, d) => (s.getPropertyValue(k) || '').trim() || d; return { tick: g('--ruler-tick', '#3a3d4a'), text: g('--ruler-text', '#8b8f9e'), accent: g('--accent', '#19d3c5'), wave: g('--wave', 'rgba(160,255,214,.85)'), waveBg: g('--wave-bg', 'rgba(8,40,30,.9)') }; })());
 
   let lastZoom = null, lastClipsKey = '';
+  // 'system' = the accent colour chosen in Windows Settings → Personalisation → Colours (follows it when it changes)
+  TH.sysAccent = null;
+  const accOf = (a, fallback) => (a === 'system' ? TH.sysAccent || fallback : a || fallback);
+  TH.accOf = accOf;
   TH.apply = () => {
     const pr = TH.palette(), b = pr.base;
-    const acc = cfg.accent || pr.accent;
+    const acc = accOf(cfg.accent, pr.accent);
     const acc2 = cfg.accent2 === 'none' ? null : cfg.accent2 || pr.accent2 || null;
     const grad = cfg.gradient === 'picture' ? (cfg.wall ? 'picture' : null) : (TH.GRADIENTS.find((g) => g[0] === cfg.gradient && g[2]) || null);
     const glass = grad ? cfg.glass : 1;
@@ -268,9 +272,9 @@
         ls.onchange = () => set({ lightPreset: ls.value }); ds.onchange = () => set({ darkPreset: ds.value });
       },
       colours() {
-        const pr = TH.palette(), acc = cfg.accent || pr.accent, acc2 = cfg.accent2 === 'none' ? null : cfg.accent2 || pr.accent2 || null;
+        const pr = TH.palette(), acc = accOf(cfg.accent, pr.accent), acc2 = cfg.accent2 === 'none' ? null : cfg.accent2 || pr.accent2 || null;
         const k = cfg.custom;
-        body.innerHTML = `${sec('Accent colour', `<div class="ap-swatches" id="apAcc">${ACCENTS.map((c) => `<button class="sw-dot ${c === acc ? 'on' : ''}" data-c="${c}" style="background:${c}"></button>`).join('')}<label class="sw-dot sw-pick" data-tip="Any colour" style="background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)"><input type="color" id="apAccPick" value="${acc}"></label></div>
+        body.innerHTML = `${sec('Accent colour', `<div class="ap-swatches" id="apAcc">${TH.sysAccent ? `<button class="sw-dot sw-sys ${cfg.accent === 'system' ? 'on' : ''}" data-c="system" data-tip="${N.platform === 'darwin' ? 'macOS' : 'Windows'} accent colour — changes when you change it in ${N.platform === 'darwin' ? 'System Settings' : 'Windows Settings'}" style="background:${TH.sysAccent}"><i></i></button>` : ''}${ACCENTS.map((c) => `<button class="sw-dot ${c === acc ? 'on' : ''}" data-c="${c}" style="background:${c}"></button>`).join('')}<label class="sw-dot sw-pick" data-tip="Any colour" style="background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)"><input type="color" id="apAccPick" value="${acc}"></label></div>
               <button class="reset-btn" id="apAccR" ${cfg.accent ? '' : 'hidden'}>Use the theme's colour</button>`)}
           ${sec('Gradient accent <small>buttons, playhead & highlights blend two colours</small>', `<div class="ap-swatches" id="apAcc2"><button class="sw-dot sw-none ${acc2 ? '' : 'on'}" data-c="none" data-tip="One colour">∅</button>${ACCENTS.filter((c) => c !== '#ffffff').map((c) => `<button class="sw-dot ${c === acc2 ? 'on' : ''}" data-c="${c}" style="background:linear-gradient(135deg, ${acc}, ${c})"></button>`).join('')}<label class="sw-dot sw-pick" style="background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)"><input type="color" id="apAcc2Pick" value="${acc2 || acc}"></label></div>`)}
           ${sec('Build your own theme', `<div class="ap-build"><div class="ap-row"><label>Colour</label><input type="range" class="ap-hue" id="apHue" min="0" max="359" step="1" value="${k.hue}"></div>
@@ -341,4 +345,8 @@
   };
 
   TH.apply();
+  if (N.systemAccent) {
+    N.systemAccent().then((c) => { if (c) { TH.sysAccent = c; if (cfg.accent === 'system') TH.apply(); } }).catch(() => {});
+    N.onSystemAccent && N.onSystemAccent((c) => { TH.sysAccent = c; if (cfg.accent === 'system') TH.apply(); });
+  }
 })(window.C);
