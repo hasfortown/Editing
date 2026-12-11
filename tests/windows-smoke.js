@@ -73,7 +73,7 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
   const ff = WIN ? path.join(ROOT, 'vendor', 'ffmpeg', 'win32', 'ffmpeg.exe') : 'ffmpeg';
   const multi = path.join(tmp, 'three tracks.mp4');
   execFileSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=30:duration=4', '-f', 'lavfi', '-i', 'sine=f=300:d=4', '-f', 'lavfi', '-i', 'sine=f=600:d=4', '-f', 'lavfi', '-i', 'sine=f=900:d=4',
-    '-map', '0', '-map', '1', '-map', '2', '-map', '3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', multi]);
+    '-map', '0', '-map', '1', '-map', '2', '-map', '3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', multi], { timeout: 120000 });
 
   const http = require('http'), crypto = require('crypto');
   const blob = crypto.randomBytes(2 * 1024 * 1024 + 77), digest = 'sha256:' + crypto.createHash('sha256').update(blob).digest('hex');
@@ -146,7 +146,7 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
     const voice = await A.page.evaluate(async () => { const a = C.allClips().find((c) => c.kind === 'audio'); a.voice = { preset: 'studio' }; const p = await C.voice.ensure(a); const st = C.voice.state(a); a.voice = null; return { p: !!p, st: st && st.status }; });
     check('Studio voice clean-up runs', voice.p && voice.st === 'ready', voice);
     const boxed = path.join(tmp, 'letterboxed.mp4');
-    execFileSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=640x268:rate=30:duration=2', '-vf', 'pad=640:360:0:46:black', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', boxed]);
+    execFileSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=640x268:rate=30:duration=2', '-vf', 'pad=640:360:0:46:black', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', boxed], { timeout: 120000 });
     const bars = await A.page.evaluate((p) => window.native.fxRun({ id: 'smoke-bars', recipe: 'cropdetect', src: p, start: 0, dur: 2 }), boxed);
     check('black bar detection', bars.ok && bars.crop && Math.abs(bars.crop.y - 46 / 360) < 0.02 && Math.abs(bars.crop.h - 268 / 360) < 0.02, bars);
     // ---- 1.21: keyframe curves, editable presets, a video and its sound selected as one, updates ----
@@ -307,7 +307,7 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
 
     // ---- Windows firewall: the real-world failure — a BLOCK rule Windows made when its "Allow access" box was dismissed ----
     if (WIN) {
-      execFileSync('netsh', ['advfirewall', 'firewall', 'add', 'rule', 'name=Cutroom', 'dir=in', 'action=block', `program=${ELECTRON}`, 'enable=yes', 'profile=any'], { stdio: 'ignore' });
+      execFileSync('netsh', ['advfirewall', 'firewall', 'add', 'rule', 'name=Cutroom', 'dir=in', 'action=block', `program=${ELECTRON}`, 'enable=yes', 'profile=any'], { stdio: 'ignore', timeout: 60000 });
       const before = await A.page.evaluate(() => window.native.firewallStatus(true));
       check('a Windows-made block rule is detected', before.blocked === true && before.allowed === false, { blocked: before.blocked, allowed: before.allowed, rules: before.rules, profiles: before.profiles });
       const r = await A.page.evaluate(() => Promise.race([window.native.firewallAllow(), new Promise((res) => setTimeout(() => res({ timeout: true }), 100000))]));
@@ -315,7 +315,7 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
       if (!(r && r.ok)) {
         // no silent elevation on this machine — run the exact same command directly (the CI user is an administrator)
         const { fwRuleCmd } = require(path.join(ROOT, 'electron', 'fwrule.js'));
-        try { execFileSync('cmd.exe', ['/d', '/s', '/c', fwRuleCmd(ELECTRON)], { windowsVerbatimArguments: true, stdio: 'inherit' }); } catch (e) { console.log(String(e)); }
+        try { execFileSync('cmd.exe', ['/d', '/s', '/c', fwRuleCmd(ELECTRON)], { windowsVerbatimArguments: true, stdio: 'inherit', timeout: 120000 }); } catch (e) { console.log(String(e)); }
       }
       const after = await A.page.evaluate(() => window.native.firewallStatus(true));
       check('"Fix connection" removes the block rule and allows Cutroom', after.allowed === true && !after.blocked, { allowed: after.allowed, blocked: after.blocked, rules: after.rules });
@@ -370,7 +370,7 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
     if (WIN) {
       try { await A.page.evaluate(() => C.collab.leave()); await B.page.evaluate(() => C.collab.leave()); } catch (_) {}
       const wav = path.join(tmp, 'speech.wav');
-      execFileSync('powershell.exe', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Rate = -1; $s.SetOutputToWaveFile('${wav}'); $s.Speak('Hello everyone. Welcome back to the channel. Today we are testing automatic captions.'); $s.Dispose()`]);
+      execFileSync('powershell.exe', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Rate = -1; $s.SetOutputToWaveFile('${wav}'); $s.Speak('Hello everyone. Welcome back to the channel. Today we are testing automatic captions.'); $s.Dispose()`], { timeout: 120000 });
       await A.page.evaluate((p) => C.importPaths([p], { addToTimeline: true, at: 0 }), wav);
       await waitFor(A.page, () => Object.values(C.project.media).every((m) => (C.MR[m.id] || {}).status === 'ready'), null, 60000);
       const st = await A.page.evaluate(() => window.native.captionsStatus());
