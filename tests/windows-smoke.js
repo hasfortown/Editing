@@ -16,7 +16,8 @@ const T0 = Date.now(); const ts = () => ((Date.now() - T0) / 1000).toFixed(1).pa
 const check = (name, cond, info) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${ts()}  ${name}${info !== undefined ? '  ' + JSON.stringify(info) : ''}`); if (!cond) { failures++; if (diagHook) diagHook(name); } };
 let diagHook = null, wd = false, wdDumped = false;
 const note = (name, info) => console.log(`INFO  ${name}  ${JSON.stringify(info)}`);
-setTimeout(() => { console.log('FAIL  whole test timed out'); process.exit(1); }, 9 * 60 * 1000).unref();
+// the speech model steps alone can take ~6 minutes on a GitHub runner; the workflow step allows 15
+setTimeout(() => { console.log('FAIL  whole test timed out'); process.exit(1); }, 14 * 60 * 1000).unref();
 
 async function launch(tag) {
   const ud = path.join(tmp, tag); fs.mkdirSync(ud, { recursive: true });
