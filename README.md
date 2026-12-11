@@ -34,6 +34,7 @@ A fast, clean multi-track video editor for Windows. It has a modern dark interfa
   - Cutroom's **taskbar icon gets a small badge** and flashes so you notice it.
   - The new **🔔 bell** at the top keeps a list of updates, finished downloads and "Coming soon" versions, with a button for each one.
   - When the next version passes its Windows tests, you hear about it too.
+- **🔗 Steadier internet sessions:** if the internet meeting points lose the very first messages when someone joins, Cutroom now notices and asks for them again instead of quietly skipping them. A lost message is also noticed sooner. Still works with friends on 1.21 and 1.20.
 - **🎨 A cleaner look, made for Windows:**
   - A **status bar** along the bottom shows save state, canvas size and frame rate, project length, clip count, Claude, live collaboration, updates and your version. Click any part of it to jump to that setting.
   - **Use your Windows accent colour:** pick the Windows swatch in **Appearance → Colours**, and Cutroom follows it when you change it in Windows.

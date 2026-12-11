@@ -45,6 +45,22 @@ let fails = 0; const check = (name, ok, info = '') => { console.log((ok ? 'PASS 
   check('the other direction too', inOrder(gotA, 200, 2), `(got ${gotA.length}/200)`);
   check('nothing was given up on', lossA === 0 && lossB === 0, `(${lossA}, ${lossB})`);
 
+  // 1b) the very first messages of a brand-new conversation lost on every broker: asked for again, not skipped
+  { dropRate = 0; let gone = 0; dropFn = (text) => { try { const m = JSON.parse(text); if (m.payload && (m.payload.n === 1 || m.payload.n === 2) && m.dst === 'peer-g' && gone < 4) { gone++; return true; } } catch (_) {} return false; };
+    const F = await NET._signal('peer-f'), G = await NET._signal('peer-g'); const gotG = []; let lossG = 0; G.on = (m) => gotG.push(m.payload.n); G.onloss = () => lossG++;
+    F.send('CANDIDATE', 'peer-g', { n: 1 }); F.send('CANDIDATE', 'peer-g', { n: 2 }); F.send('CANDIDATE', 'peer-g', { n: 3 });
+    for (let t = 0; t < 40 && gotG.length < 3; t++) await sleep(250);
+    check('the first messages of a new conversation, lost everywhere, are sent again', gotG.join() === '1,2,3' && lossG === 0 && gone === 4, `(${gotG.join()}; lost ${gone}; loss events ${lossG})`);
+    F.close(); G.close(); dropFn = null; }
+
+  // 1c) a conversation whose only message was lost on every broker: the "how far I got" note still brings it
+  { let gone = 0; dropFn = (text) => { try { const m = JSON.parse(text); if (m.payload && m.payload.n === 77 && gone < 2) { gone++; return true; } } catch (_) {} return false; };
+    const F = await NET._signal('peer-f2'), G = await NET._signal('peer-g2'); const gotG = []; G.on = (m) => gotG.push(m.payload.n);
+    F.send('CANDIDATE', 'peer-g2', { n: 77 });
+    for (let t = 0; t < 40 && !gotG.length; t++) await sleep(250);
+    check('a lone message lost everywhere still arrives', gotG.join() === '77' && gone === 2, `(${gotG.join()}; lost ${gone})`);
+    F.close(); G.close(); dropFn = null; }
+
   // 2) the very last message lost on every broker: noticed through the "how far I got" note and sent again
   dropRate = 0; let dropped = 0;
   dropFn = (text) => { try { const m = JSON.parse(text); if (m.payload && m.payload.n === 999 && dropped < 2) { dropped++; return true; } } catch (_) {} return false; };
@@ -53,11 +69,21 @@ let fails = 0; const check = (name, ok, info = '') => { console.log((ok ? 'PASS 
   check('a lost last message is recovered', gotB.slice(-2).join() === '401,999' && dropped === 2, `(${gotB.slice(-3).join()}; dropped ${dropped})`);
 
   // 3) a brand-new receiver joining a stream midway (e.g. a restarted host) starts from where it joins, without replaying old messages
+  await sleep(300); // copies still on their way to the old receiver land first (a restart can't be told apart from them)
   const B2gets = []; B.close(); const B2 = await NET._signal('peer-b'); B2.on = (m) => B2gets.push(m.payload.n);
   dropFn = null; dropRate = 0;
   A.send('CANDIDATE', 'peer-b', { n: 5000 }); A.send('CANDIDATE', 'peer-b', { n: 5001 });
   await sleep(2500);
   check('a restarted receiver gets only new messages', B2gets.join() === '5000,5001', `(${B2gets.join()})`);
+
+  // 3b) once the restarted receiver has spoken, the sender addresses it directly: even a lost first message is sent again
+  { const B3 = await NET._signal('peer-b'); B2.close(); const B3gets = []; B3.on = (m) => B3gets.push(m.payload.n); const Agets = []; A.on = (m) => Agets.push(m.payload.n);
+    B3.send('CANDIDATE', 'peer-a', { n: 1 }); for (let t = 0; t < 20 && !Agets.length; t++) await sleep(100);
+    let gone = 0; dropFn = (text) => { try { const m = JSON.parse(text); if (m.payload && m.payload.n === 7000 && gone < 2) { gone++; return true; } } catch (_) {} return false; };
+    A.send('CANDIDATE', 'peer-b', { n: 7000 }); A.send('CANDIDATE', 'peer-b', { n: 7001 });
+    for (let t = 0; t < 40 && B3gets.length < 2; t++) await sleep(250);
+    check('a restarted receiver that has spoken gets a lost first message again, and nothing older', B3gets.join() === '7000,7001' && gone === 2, `(${B3gets.join()}; lost ${gone})`);
+    dropFn = null; B3.close(); }
 
   // 4) a message nobody can send again any more: skipped, and the session is told so it can re-sync
   const C1 = await NET._signal('peer-c'), D1 = await NET._signal('peer-d'); const gotD = []; let lossD = 0; D1.on = (m) => gotD.push(m.payload.n); D1.onloss = () => lossD++;

@@ -57,6 +57,16 @@
     const ov = opt('cutroom.signal'); if (ov) return signalPeerJS(id); // tests can point at a PeerJS-protocol stand-in
     return new Promise((resolve, reject) => {
       const list = brokers(), conns = [], seqOut = {}, hist = {}, tails = {}, streams = new Map(), sn = rnd(8); let settled = 0, opened = false, graceT = null;
+      // which copy of each peer we're talking to (its own sn), and the first of our messages meant for that copy. Every message
+      // carries both, so a receiver meeting us for the first time knows whether to ask for earlier messages or start here.
+      const peerSn = {}, firstSeq = {}, oldSn = {};
+      const learn = (src, msn) => {
+        if (!msn || peerSn[src] === msn) return;
+        const old = (oldSn[src] = oldSn[src] || new Set()); if (old.has(msn)) return; // a late message from a copy that has since restarted
+        if (peerSn[src]) { old.add(peerSn[src]); firstSeq[src] = (seqOut[src] || 0) + 1; } // it restarted: from now on we're talking to the new copy
+        peerSn[src] = msn;
+      };
+      const addr = (dst) => ({ to: peerSn[dst] || '', from: firstSeq[dst] || 1 });
       const pub = (dst, text) => { for (const c of conns) if (!c.closed) { try { c.publish(TOPIC(dst), text); } catch (_) {} } };
       // keep what was sent to each peer for a while, so a message that every broker lost can be sent again
       const remember = (dst, seq, text) => {
@@ -64,11 +74,11 @@
         while (h.bytes > 24e6 && h.m.size > 200) { const [k, v] = h.m.entries().next().value; h.m.delete(k); h.bytes -= v.length; }
       };
       // shortly after a burst, say how far we got, so even the very last message going missing is noticed
-      const tail = (dst) => { clearTimeout(tails[dst]); let n = 0; const go = () => { if (s.closed) return; pub(dst, JSON.stringify({ ctl: 'tail', src: id, sn, last: seqOut[dst] })); if (++n < 2) tails[dst] = setTimeout(go, 3500); }; tails[dst] = setTimeout(go, 1200); };
+      const tail = (dst) => { clearTimeout(tails[dst]); let n = 0; const go = () => { if (s.closed) return; pub(dst, JSON.stringify({ ctl: 'tail', src: id, sn, last: seqOut[dst], ...addr(dst) })); if (++n < 4) tails[dst] = setTimeout(go, 2500 * n); }; tails[dst] = setTimeout(go, 1200); }; // at 1.2, 3.7, 8.7 and 16.2 s
       const s = { on: null, onclose: null, onloss: null, closed: false, id,
         send: (type, dst, payload) => {
           const seq = (seqOut[dst] = (seqOut[dst] || 0) + 1);
-          const text = JSON.stringify({ type, src: id, dst, payload, sn, seq });
+          const text = JSON.stringify({ type, src: id, dst, payload, sn, seq, ...addr(dst) });
           dbg('sig ->', id, type, dst, conns.filter((c) => !c.closed).length + ' brokers');
           remember(dst, seq, text); pub(dst, text); tail(dst);
         },
@@ -98,8 +108,15 @@
         };
         st.t = setTimeout(ask, st.fresh ? 700 : 500);
       };
+      // a stream we only just met, from a sender that says where its messages to us began (1.22 and later): no guessing.
+      // Its messages are for us if they name us, or name nobody (it hasn't heard from us yet).
+      const meant = (st, m) => {
+        if (!st.fresh || typeof m.from !== 'number' || m.from < 1 || (m.to && m.to !== sn)) return;
+        st.fresh = false; st.next = Math.min(Math.floor(m.from), st.buf.size ? Math.min(...st.buf.keys()) : Infinity);
+      };
       const deliver = (m) => {
-        const st = stream(m.src + '/' + m.sn);
+        learn(m.src, m.sn);
+        const st = stream(m.src + '/' + m.sn); meant(st, m);
         if (m.seq < st.next || st.buf.has(m.seq)) return; // a copy from another broker
         st.buf.set(m.seq, m); flush(st); watch(st, m.src, m.sn);
       };
@@ -108,7 +125,11 @@
           const h = hist[m.src]; let gone = 0, n = 0;
           for (const [from, to] of m.ranges.slice(0, 64)) for (let q = +from; q <= +to && n < 5000; q++, n++) { const t = h && h.m.get(q); if (t) pub(m.src, t); else gone = Math.max(gone, q); }
           if (gone) pub(m.src, JSON.stringify({ ctl: 'gone', src: id, sn, upto: gone }));
-        } else if (m.ctl === 'tail') { const st = streams.get(m.src + '/' + m.sn); if (st && !st.fresh && m.last >= st.next) { st.hi = Math.max(st.hi, m.last); watch(st, m.src, m.sn); } }
+        } else if (m.ctl === 'tail') { // how far the sender got: notices lost last messages, and even a conversation whose every message was lost
+          const key = m.src + '/' + m.sn; let st = streams.get(key);
+          if (!st && typeof m.from === 'number' && (!m.to || m.to === sn) && m.last >= m.from) st = stream(key);
+          if (st) meant(st, m);
+          if (st && !st.fresh && m.last >= st.next) { st.hi = Math.max(st.hi, m.last); watch(st, m.src, m.sn); } }
         else if (m.ctl === 'gone') { const st = streams.get(m.src + '/' + m.sn); if (st && st.next <= m.upto) { // what we already have from before the hole still goes through, in order
           for (const q of [...st.buf.keys()].filter((q) => q <= m.upto).sort((x, y) => x - y)) if (q >= st.next) { st.next = q; flush(st); }
           st.next = Math.max(st.next, m.upto + 1); s.onloss && s.onloss(m.src); flush(st); watch(st, m.src, m.sn); } }
