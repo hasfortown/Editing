@@ -10,7 +10,7 @@
     [['btnUndo', 'undo'], ['btnRedo', 'redo'], ['btnStart', 'skipStart'], ['btnPrevFrame', 'prevFrame'], ['btnNextFrame', 'nextFrame'], ['btnEnd', 'skipEnd'],
       ['btnLoop', 'loop'], ['btnSnapshot', 'camera'], ['btnFullscreen', 'fullscreen'], ['tlSelect', 'cursor'], ['tlBlade', 'blade'], ['tlSplit', 'split'],
       ['tlDelete', 'trash'], ['tlDuplicate', 'copy'], ['tlDetach', 'detach'], ['tlFreeze', 'freeze'], ['tlAddMarker', 'marker'], ['tlSnap', 'magnet'],
-      ['tlRipple', 'ripple'], ['tlZoomOut', 'zoomOut'], ['tlZoomIn', 'zoomIn'], ['tlFit', 'fit'], ['tlRecord', 'mic'], ['tlEffect', 'sparkles'], ['btnPalette', 'command'], ['btnTheme', 'sparkles']].forEach(([i, n]) => setIcon(i, n));
+      ['tlRipple', 'ripple'], ['tlTrackFwd', 'trackFwd'], ['tlSlip', 'slip'], ['tlSlide', 'slide'], ['tlStretch', 'stretch'], ['tlPace', 'pace'], ['btnScopes', 'scopes'], ['btnSafe', 'safe'], ['tlZoomOut', 'zoomOut'], ['tlZoomIn', 'zoomIn'], ['tlFit', 'fit'], ['tlRecord', 'mic'], ['tlEffect', 'sparkles'], ['btnPalette', 'command'], ['btnTheme', 'sparkles']].forEach(([i, n]) => setIcon(i, n));
     C.$('#btnTheme').onclick = () => C.theme.open();
     C.fx.installSvg();
     await C.presets.load();
@@ -42,6 +42,7 @@
     C.notices && C.notices.init();
     C.statusBar && C.statusBar.init();
     C.claude && C.claude.init();
+    C.pro && C.pro.init();
     const info = await N.info();
     if (!info.ffmpeg) C.toast('FFmpeg was not found — import of unusual formats and exporting will not work.', 'err', 8000);
   };
@@ -177,10 +178,13 @@
   const step = (n) => { if (C.UI.playing) C.engine.pause(); C.engine.seek(Math.max(0, C.snapTime(C.UI.playhead + n * C.frame()))); };
 
   function wireTimelineToolbar() {
-    const setTool = (t) => { C.UI.tool = t; C.$('#tlSelect').classList.toggle('active', t === 'select'); C.$('#tlBlade').classList.toggle('active', t === 'blade'); C.$('#timeline').classList.toggle('blade', t === 'blade'); };
+    const setTool = (t) => {
+      C.UI.tool = t; C.$$('#timeline [data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === t));
+      const tl = C.$('#timeline'); [...tl.classList].filter((k) => k.startsWith('tool-')).forEach((k) => tl.classList.remove(k));
+      tl.classList.toggle('blade', t === 'blade'); tl.classList.add('tool-' + t); C.emit('tool', t);
+    };
     A.setTool = setTool; setTool('select');
-    C.$('#tlSelect').onclick = () => setTool('select');
-    C.$('#tlBlade').onclick = () => setTool('blade');
+    C.$$('#timeline [data-tool]').forEach((b) => (b.onclick = () => setTool(C.UI.tool === b.dataset.tool && b.dataset.tool !== 'select' ? 'select' : b.dataset.tool)));
     C.$('#tlSplit').onclick = () => C.ops.splitAtPlayhead();
     C.$('#tlDelete').onclick = () => C.ops.deleteSelected(false);
     C.$('#tlDuplicate').onclick = () => C.ops.duplicate();
@@ -242,7 +246,11 @@
         case 'm': case 'M': C.ops.addMarker(); break;
         case 'i': case 'I': C.tl.setRange('in'); break;
         case 'o': case 'O': C.tl.setRange('out'); break;
-        case 'r': case 'R': C.recorder.open(); break;
+        case 'r': case 'R': if (e.shiftKey) A.setTool(C.UI.tool === 'stretch' ? 'select' : 'stretch'); else C.recorder.open(); break;
+        case 'a': case 'A': A.setTool(C.UI.tool === 'trackfwd' ? 'select' : 'trackfwd'); break;
+        case 'y': case 'Y': A.setTool(C.UI.tool === 'slip' ? 'select' : 'slip'); break;
+        case 'u': case 'U': A.setTool(C.UI.tool === 'slide' ? 'select' : 'slide'); break;
+        case 'p': case 'P': C.pro.pace.toggle(); break;
         case 't': case 'T': C.act('Add text', () => { const c = C.ops.addText(null); C.select([c.id]); C.emit('focusText'); }); break;
         case 'F2': C.ops.rename(); break;
         case 'Tab': e.preventDefault(); C.ops.selectNeighbor(e.shiftKey ? -1 : 1); break;
@@ -412,13 +420,14 @@
     const groups = [
       ['Playback', [['Play / pause', 'Space'], ['Shuttle', 'J / K / L'], ['Frame step', '← / →'], ['Jump 1 second', 'Shift + ← / →'], ['Previous / next edit', '↑ / ↓'], ['Start / end', 'Home / End'], ['In / out point', 'I / O'], ['Clear in/out', 'Alt + X']]],
       ['Editing', [['Split at playhead', 'S  or  Ctrl + B'], ['Blade / select tool', 'B / V'], ['Delete / ripple delete', 'Del / Shift + Del'], ['Copy / cut / paste', 'Ctrl + C / X / V'], ['Duplicate', 'Ctrl + D'], ['Duplicate by dragging', 'Alt + drag'], ['Nudge clip', 'Alt + ← / →'], ['Move clip on the player', 'Arrows while hovering the player (Shift = 10px)'], ['Copy / paste style', 'Ctrl + Alt + C / V'], ['Link / unlink clips', 'Ctrl + L / Ctrl + Shift + L'], ['Pick one of linked clips', 'Alt + click'], ['Fit / fill frame', 'F / Shift + F'], ['Undo history', 'H'], ['Add text', 'T'], ['Add marker', 'M'], ['Record voiceover', 'R'], ['Undo / redo', 'Ctrl + Z / Ctrl + Y']]],
+      ['Pro tools', [['Workspaces: Edit / Effects / Color / Audio / Captions', 'Alt + 1 … 5'], ['Track select forward (Shift = all tracks)', 'A'], ['Slip (new footage, same place)', 'Y'], ['Slide (between neighbours)', 'U'], ['Rate stretch (drag an edge)', 'Shift + R'], ['Pace check', 'P'], ['Back to select', 'V']]],
       ['Selecting', [['Select / add to selection', 'Click / Ctrl + click'], ['Select a range of clips', 'Shift + click'], ['Box select', 'Drag on empty track'], ['Next / previous clip', 'Tab / Shift + Tab'], ['Select all / none', 'Ctrl + A / Ctrl + Shift + A'], ['Group / ungroup', 'Ctrl + G / Ctrl + Shift + G'], ['Rename', 'F2']]],
       ['App', [['Command palette', 'Ctrl + K'], ['Import / Save / Open', 'Ctrl + I / S / O'], ['Export', 'Ctrl + E'], ['Zoom timeline', 'Ctrl + wheel, + / −'], ['Fit timeline', 'Shift + Z'], ['Snapping', 'N'], ['Pan timeline', 'Middle-mouse drag'], ['Scrub a setting', 'Drag its name left / right'], ['Maths in number boxes', 'e.g. 1920/2 or *2'], ['Focus mode (hide side panels)', '`'], ['This list', '?']]],
     ];
     C.modal(`<div class="modal-head"><h2>Keyboard shortcuts</h2><button class="icon-btn" data-close>${C.icon('x')}</button></div><div class="modal-body"><div class="sc-grid">${groups.map(([g, list]) => `<div><h4 class="pk-cat">${g}</h4><div class="shortcut-list">${list.map(([a, k]) => `<span>${a}</span><span class="kbd">${k}</span>`).join('')}</div></div>`).join('')}</div></div>`, { cls: 'wide' });
   };
   function setSpeed(c, v) {
-    C.act('Speed', () => { const src = c.duration * c.speed; c.speed = v; c.duration = Math.max(C.frame(), C.snapTime(src / v)); });
+    C.act('Speed', () => C.setClipSpeed(c, v));
   }
 
   window.addEventListener('DOMContentLoaded', () => A.boot().catch((e) => { console.error(e); alert('Cutroom failed to start: ' + e.message); }));

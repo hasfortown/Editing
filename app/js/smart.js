@@ -20,7 +20,7 @@
     return out.length ? out : all.filter(hasSound);
   };
   const srcOf = (c) => { const m = C.mediaOf(c); return m ? (C.voice && C.voice.processedPath && C.voice.processedPath(c)) || C.mediaPath(m) : null; };
-  const toTimeline = (c, srcSec) => c.start + srcSec / (c.speed || 1); // srcSec relative to c.in
+  const toTimeline = (c, srcSec) => c.start + C.tlOffset(c, srcSec); // srcSec relative to c.in (follows a speed ramp)
 
   // ---------- the cutting engine ----------
   // Remove time ranges (timeline seconds) from `targets` (and their linked clips). Everything later slides left,
@@ -57,7 +57,7 @@
   const silenceCache = new Map();
   S.speech = async (c, noise) => {
     const src = srcOf(c); if (!src) return [];
-    const sp = c.speed || 1, inS = c.freeze ? 0 : c.in || 0, dur = c.duration * sp;
+    const inS = c.freeze ? 0 : c.in || 0, dur = C.srcSpan(c);
     const key = `${src}|${inS.toFixed(3)}|${dur.toFixed(3)}|${noise}`;
     if (!silenceCache.has(key)) silenceCache.set(key, N.silences({ path: src, start: inS, dur, noise, min: 0.1 }));
     const r = await silenceCache.get(key);
@@ -125,7 +125,7 @@
   // words of a clip's speech in timeline seconds; cached on the media so it's only heard once
   S.transcribe = async (c, { lang = 'en', model = 'base' } = {}, onP = () => {}) => {
     const m = C.mediaOf(c); const src = srcOf(c); if (!m || !src) throw new Error('This clip has no media file');
-    const sp = c.speed || 1, inS = c.freeze ? 0 : c.in || 0, dur = c.duration * sp;
+    const inS = c.freeze ? 0 : c.in || 0, dur = C.srcSpan(c);
     const key = `${model}|${lang}|${inS.toFixed(2)}|${dur.toFixed(2)}`;
     let segs = m.transcripts && m.transcripts[key];
     if (!segs) {

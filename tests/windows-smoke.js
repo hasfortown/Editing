@@ -188,7 +188,7 @@ const waitFor = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { t
       const init = await mc.req('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'Claude Desktop', version: 'test' } });
       check('Claude connector: answers MCP over stdin/stdout', !!(init.result && init.result.serverInfo && init.result.serverInfo.name === 'cutroom'), init.error || (init.result && init.result.serverInfo));
       const tl = await mc.req('tools/list', {});
-      check('Claude connector: lists its 26 tools', !!(tl.result && tl.result.tools.length === 26), tl.result && tl.result.tools.length);
+      check('Claude connector: lists its 27 tools', !!(tl.result && tl.result.tools.length === 27), tl.result && tl.result.tools.length);
       // Claude is off: asking for the project makes Cutroom ask the person; they click Allow and the call goes through
       const first = mc.call('get_project');
       const asked = await waitFor(A.page, () => !!document.querySelector('.claude-knock'), null, 60000);

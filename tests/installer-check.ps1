@@ -58,7 +58,7 @@ if (Test-Path $mcp) {
   $r1 = $null; $r2 = $null
   try { $r1 = $lines[0] | ConvertFrom-Json; $r2 = $lines[1] | ConvertFrom-Json } catch { }
   Check 'the installed Cutroom.exe answers Claude (MCP) with its version' ($null -ne $r1 -and $r1.result.serverInfo.name -eq 'cutroom' -and $r1.result.serverInfo.version -eq $ver) "($($r1.result.serverInfo.name) $($r1.result.serverInfo.version))"
-  Check 'the installed connector lists its 26 tools' ($null -ne $r2 -and $r2.result.tools.Count -eq 26) "($($r2.result.tools.Count))"
+  Check 'the installed connector lists its 27 tools' ($null -ne $r2 -and $r2.result.tools.Count -eq 27) "($($r2.result.tools.Count))"
   $mp.StandardInput.Close()
   if (!$mp.WaitForExit(10000)) { $mp.Kill() }
   Check 'the connector closes when Claude does' ($mp.HasExited) ''

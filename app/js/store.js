@@ -117,7 +117,7 @@
   };
 
   C.maxDuration = (c) => {
-    if (c.kind === 'video' || c.kind === 'audio') { const m = C.mediaOf(c); if (m && m.duration) return (m.duration - c.in) / c.speed; }
+    if (c.kind === 'video' || c.kind === 'audio') { const m = C.mediaOf(c); if (m && m.duration) return C.tlOffset(c, m.duration - c.in); }
     return Infinity;
   };
 

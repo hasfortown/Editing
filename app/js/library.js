@@ -277,6 +277,7 @@
     q.addEventListener('keydown', (e) => e.stopPropagation());
     panel.appendChild(q);
     const ql = fxQuery.toLowerCase();
+    if (!ql) { const es = C.h(`<button class="es-cta">${C.icon('bolt')}<span><b>Edit styles</b><small>Velocity, phonk, hype… one click, on the beat</small></span>${C.icon('chevronDown', 'es-chev')}</button>`); es.onclick = () => C.editStyles.open(); panel.appendChild(es); }
     const mine = P.user.filter((p) => !ql || p.name.toLowerCase().includes(ql));
     panel.appendChild(C.h(`<h4>My presets</h4>`));
     if (mine.length) {

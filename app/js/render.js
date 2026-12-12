@@ -35,8 +35,77 @@
   C.nextAdjacent = (c) => C.clipsOn(c.trackId).find((o) => o.id !== c.id && Math.abs(o.start - C.clipEnd(c)) < EPS) || null;
   C.trDur = (c) => (c.transition ? Math.min(c.transition.duration, c.duration) : 0);
 
+  // ---------- speed ramps (time remapping) ----------
+  // c.ramp = { pts: [[u, m], …], a, len }. The curve runs over u = 0…1 and m is a speed multiplier (on top of c.speed),
+  // eased between points with flat tangents. len = the whole curve's length in timeline seconds; the clip shows the curve
+  // from u = a onwards, so trims and splits only move `a` and the footage never jumps. Beyond the ends the end speeds hold.
+  const RM = (C.rampMath = {});
+  const cumCache = new WeakMap();
+  const cum = (pts) => { let T = cumCache.get(pts); if (T) return T; T = [0]; for (let i = 1; i < pts.length; i++) T.push(T[i - 1] + ((pts[i][0] - pts[i - 1][0]) * (pts[i - 1][1] + pts[i][1])) / 2); cumCache.set(pts, T); return T; };
+  const segAt = (pts, u) => { let lo = 0, hi = pts.length - 1; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (pts[mid][0] <= u) lo = mid; else hi = mid; } return lo; };
+  RM.m = (pts, u) => {
+    const n = pts.length; if (u <= pts[0][0]) return pts[0][1]; if (u >= pts[n - 1][0]) return pts[n - 1][1];
+    const i = segAt(pts, u), h = pts[i + 1][0] - pts[i][0]; if (h <= 0) return pts[i + 1][1];
+    const x = (u - pts[i][0]) / h; return pts[i][1] + (pts[i + 1][1] - pts[i][1]) * x * x * (3 - 2 * x);
+  };
+  RM.F = (pts, u) => { // ∫ m du from 0 to u
+    const n = pts.length, T = cum(pts);
+    if (u <= pts[0][0]) return (u - pts[0][0]) * pts[0][1];
+    if (u >= pts[n - 1][0]) return T[n - 1] + (u - pts[n - 1][0]) * pts[n - 1][1];
+    const i = segAt(pts, u), h = pts[i + 1][0] - pts[i][0]; if (h <= 0) return T[i];
+    const x = (u - pts[i][0]) / h, x3 = x * x * x;
+    return T[i] + h * (pts[i][1] * x + (pts[i + 1][1] - pts[i][1]) * (x3 - (x3 * x) / 2));
+  };
+  RM.Finv = (pts, v) => { // the u where F(u) = v (F always rises)
+    const n = pts.length, T = cum(pts);
+    if (v <= 0) return v / pts[0][1];
+    if (v >= T[n - 1]) return 1 + (v - T[n - 1]) / pts[n - 1][1];
+    let lo = 0, hi = 1; for (let k = 0; k < 44; k++) { const mid = (lo + hi) / 2; if (RM.F(pts, mid) < v) lo = mid; else hi = mid; }
+    return (lo + hi) / 2;
+  };
+  RM.avg = (pts) => cum(pts)[pts.length - 1];
+  RM.clean = (pts) => {
+    const p = (pts || []).filter((q) => Array.isArray(q) && isFinite(q[0]) && isFinite(q[1])).map((q) => [C.clamp(+q[0], 0, 1), C.clamp(+q[1], 0.1, 10)]).sort((x, y) => x[0] - y[0]);
+    if (p.length < 2) return null;
+    p[0][0] = 0; p[p.length - 1][0] = 1;
+    return p.map((q) => [Math.round(q[0] * 1e4) / 1e4, Math.round(q[1] * 1e3) / 1e3]);
+  };
+  C.isRamped = (c) => !!(c && c.ramp && !c.freeze && c.ramp.len > 0 && c.ramp.pts && c.ramp.pts.length > 1 && (c.kind === 'video' || c.kind === 'audio'));
+  // source seconds played between the clip's start and `dt` seconds into it (dt may be negative or past the end)
+  C.srcOffset = (c, dt) => {
+    if (c.freeze) return 0;
+    if (!C.isRamped(c)) return dt * c.speed;
+    const r = c.ramp; return c.speed * r.len * (RM.F(r.pts, r.a + dt / r.len) - RM.F(r.pts, r.a));
+  };
+  // the inverse: how far into the clip (timeline seconds) a source offset `ds` (from c.in) plays
+  C.tlOffset = (c, ds) => {
+    if (c.freeze) return 0;
+    if (!C.isRamped(c)) return ds / c.speed;
+    const r = c.ramp; return (RM.Finv(r.pts, RM.F(r.pts, r.a) + ds / (c.speed * r.len)) - r.a) * r.len;
+  };
+  C.srcSpan = (c) => C.srcOffset(c, c.duration);
+  C.speedAt = (c, t) => (c.freeze ? 0 : C.isRamped(c) ? c.speed * RM.m(c.ramp.pts, c.ramp.a + (t - c.start) / c.ramp.len) : c.speed);
+  // move a clip's head by dt timeline seconds without moving its footage (trims and splits)
+  C.headMoved = (c, dt) => {
+    if ((c.kind !== 'video' && c.kind !== 'audio') || c.freeze) return;
+    c.in = Math.max(0, c.in + C.srcOffset(c, dt));
+    if (C.isRamped(c)) c.ramp = Object.assign({}, c.ramp, { a: c.ramp.a + dt / c.ramp.len });
+  };
+  // change the base speed but keep the same footage (the clip gets longer or shorter)
+  C.setClipSpeed = (c, v) => {
+    v = C.clamp(v, 0.1, 16); const k = c.speed / v;
+    c.speed = v; c.duration = Math.max(C.frame(), C.snapTime(c.duration * k));
+    if (C.isRamped(c)) c.ramp = Object.assign({}, c.ramp, { len: c.ramp.len * k });
+  };
+  // the frame rate to decode a clip at so every source frame is on the sampling grid
+  C.decodeRate = (c, fps) => {
+    if (c.freeze) return 1;
+    if (!C.isRamped(c)) return fps * c.speed;
+    const m = C.mediaOf(c); return Math.min(240, Math.max(fps * c.speed, (m && m.fps) || 30));
+  };
+
   C.srcTime = (c, t) => {
-    let s = c.freeze ? c.in : c.in + (t - c.start) * c.speed;
+    let s = c.freeze ? c.in : c.in + C.srcOffset(c, t - c.start);
     const m = C.mediaOf(c);
     if (m && m.duration) s = Math.min(s, m.duration - 0.04);
     return Math.max(0, s);
@@ -98,6 +167,23 @@
     return 0;
   };
 
+  // A ramped clip's sound is cut into short pieces that each play at one speed (FFmpeg's tempo filter can't follow a curve),
+  // with the volume, keyframes and fades drawn as a straight line across each piece.
+  const rampChunks = (c, path, dur, fadeIn, fadeOut) => {
+    const out = [], fr = 1 / 60;
+    const gain = (x) => { let g = C.kf.value(c, 'volume', C.clamp(x, 0, c.duration)); if (fadeIn > 0 && x < fadeIn) g *= x / fadeIn; if (fadeOut > 0 && x > dur - fadeOut) g *= Math.max(0, (dur - x) / fadeOut); return Math.max(0, g); };
+    let a = 0;
+    while (a < dur - 1e-4) {
+      const s0 = C.speedAt(c, c.start + a); let b = a;
+      do { b = Math.min(dur, b + fr); } while (b < dur - 1e-4 && b - a < 1 && Math.abs(C.speedAt(c, c.start + b) / s0 - 1) < 0.05);
+      const d = b - a, src = C.srcOffset(c, b) - C.srcOffset(c, a), g0 = gain(a), g1 = gain(b), f = (n) => (+n).toFixed(4);
+      out.push({ path, start: c.start + a, in: c.in + C.srcOffset(c, a), dur: d, speed: C.clamp(src / d, 0.05, 50), volume: g0, fadeIn: 0, fadeOut: 0,
+        volExpr: Math.abs(g1 - g0) < 1e-4 ? null : `${f(g0)}+(${f(g1 - g0)})*t/${f(d)}` });
+      a = b;
+    }
+    return out;
+  };
+
   // Audio mix plan for FFmpeg export
   C.audioPlan = (trackFilter = null) => {
     const segs = [];
@@ -111,7 +197,8 @@
         const d = C.trDur(c);
         if (d && C.prevAdjacent(c)) fadeIn = Math.max(fadeIn, d);
         const n = C.nextAdjacent(c); const nd = n ? C.trDur(n) : 0;
-        if (nd) { const room = m.duration ? (m.duration - c.in) / c.speed - c.duration : nd; const ext = Math.max(0, Math.min(nd, room)); dur += ext; fadeOut = Math.max(fadeOut, ext); }
+        if (nd) { const room = m.duration ? C.tlOffset(c, m.duration - c.in) - c.duration : nd; const ext = Math.max(0, Math.min(nd, room)); dur += ext; fadeOut = Math.max(fadeOut, ext); }
+        if (C.isRamped(c)) { segs.push(...rampChunks(c, (C.voice && C.voice.processedPath(c)) || C.mediaPath(m), dur, fadeIn, fadeOut)); continue; }
         segs.push({ path: (C.voice && C.voice.processedPath(c)) || C.mediaPath(m), start: c.start, in: c.in, dur, speed: c.speed, volume: c.volume, fadeIn, fadeOut, volExpr: C.kf.volumeExpr(c) });
       }
     }
@@ -230,7 +317,7 @@
     const alpha = c.t.opacity * fadeAlpha(c, local) * (o.alpha ?? 1);
     const graded = c.grade && !C.UI.bypassGrade && C.grade.active(c.grade);
     if (alpha <= 0.002 || ((!c.effects || !c.effects.length) && !graded)) return;
-    const env = { W, H, t: local, T: t, dur: c.duration, seed: C.fx.seedOf(c.id) };
+    const env = { W, H, t: local, T: t, dur: c.duration, seed: C.fx.seedOf(c.id), id: c.id, speed: 1 };
     if (graded) {
       const g = C.grade.apply(ctx.canvas, c.grade, W, H);
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = C.clamp(alpha, 0, 1); ctx.globalCompositeOperation = 'source-over'; ctx.filter = 'none';
@@ -356,7 +443,7 @@
     const an = animState(c, Math.min(local, c.duration));
     let fxs = c.effects && c.effects.length ? c.effects : null; let tOff = 0;
     const tf = C.UI.tryFx; if (tf && !tf.global && tf.clip === c0.id) { fxs = (fxs || []).concat(tf.effects); tOff = tf.clock || 0; }
-    const env = { W, H, t: local + tOff, T: t + tOff, dur: c.duration, seed: fxs ? C.fx.seedOf(c.id) : 1 };
+    const env = { W, H, t: local + tOff, T: t + tOff, dur: c.duration, seed: fxs ? C.fx.seedOf(c.id) : 1, id: c0.id, speed: C.isRamped(c0) ? C.speedAt(c0, t) : c0.speed || 1 };
     if (fxs) C.fx.applyPre(an, fxs, env);
     const alpha = c.t.opacity * an.alpha * (o.alpha ?? 1) * fadeAlpha(c, local);
     if (alpha <= 0.002) return;

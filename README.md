@@ -19,6 +19,36 @@ A fast, clean multi-track video editor for Windows. It has a modern dark interfa
 - **See what's coming next.** When the next version has passed all its Windows tests, it appears at the top of the [Releases page](https://github.com/hasfortown/Editing/releases) as **"Coming soon: Cutroom X"** with its list of changes. Cutroom's home screen shows it too. It turns into a normal release when it's ready to download.
 - **Get told about new versions.** Cutroom shows a banner and a Windows notification when a new version is out (you can switch the notification off). To get an email from GitHub too, click **Watch → Custom → Releases** at the top of this page.
 
+## What's new in 1.23
+
+- **⚡ Speed ramps:** make a clip race, slow right down for the big moment, then race off again, like the velocity edits on TikTok and Reels.
+  - Select a video clip, open the **Speed** tab and pick a ramp: **Velocity, Slow hit, Launch, Double hit, Time stop, Rush in, Rush out, Speed up** or **Slow down**.
+  - **Bend it yourself** in the curve editor: drag the dots up for faster and down for slower (they snap to ¼×, ½×, 1×, 2× and 4×; hold Shift for any speed), double-click to add a dot and right-click to remove one.
+  - A ramp never throws away footage: the clip gets shorter or longer to fit, and the clips after it move along with it. The sound is ramped too.
+  - Ramped clips show a speed line on the timeline. Splitting, trimming, slip and combine all keep the right frames, and the export matches the preview frame for frame.
+- **🥁 Beat & velocity effects:** a new effects group for short-form edits.
+  - **Echo trail** leaves fading copies behind anything that moves, as a blend, glow or rainbow trail. Switch on **Only when fast** to trail just the fast parts of a ramp.
+  - **Beat punch** zooms, shakes and tilts on every beat. **Beat hit** flashes, splits the colours, zoom-blurs, glows, inverts or goes black and white on every beat.
+  - They follow your **beat markers** (from **Detect beats**), any markers you place yourself, or a tempo you type in.
+  - **Speed smear** streaks the picture sideways, up and down, or as a zoom while a ramp is going fast.
+  - 3 new transitions in a new **Edit hits** group: **Impact** (flash + shake), **Speed smear** and **Zoom blur**.
+- **🎬 Edit styles in one click:** **Velocity edit, Phonk edit, Hype highlight, Anime edit** and **Soft glow vlog**.
+  - Open them from the **Effects** panel (or Ctrl+K and type "edit style"). Pick a style and Cutroom finds the beats in your music, ramps your clips, adds transitions on the cuts and puts the look on a top track that you can tweak or delete.
+  - Tick off the parts you don't want: beats, ramps, transitions or the look. The looks are also under **Preset looks** in the Effects panel, so you can use one on its own.
+  - The whole style is **one undo step**.
+- **🖥️ Workspaces and pro editing tools:** the layout ideas that the big editors use, in Cutroom's own style.
+  - **Workspaces** at the top: **Edit, Effects, Color, Audio** and **Captions** (Alt+1 to Alt+5). Each one opens the right panels and remembers its own timeline height. Right-click one to reset it. Nothing is ever hidden away: every tool still works in every workspace.
+  - **Slip tool (Y):** drag a clip to use earlier or later footage without moving it.
+  - **Slide tool (U):** drag a clip between its neighbours. The clip before gets longer and the clip after gets shorter, so nothing else moves.
+  - **Rate stretch (Shift+R):** drag a clip's edge to make it fit a gap; the speed changes so the same footage fills the new length. **R** still records a voiceover.
+  - **Track select forward (A):** click to grab a clip and everything after it on the track (hold Shift for every track), then drag to make room.
+  - The **keyboard shortcuts list (?)** has a new Pro tools group.
+- **📊 Video scopes:** turn on scopes from the player (or use the **Color** workspace) for a **Waveform**, **RGB parade**, **Vectorscope** (with colour targets and a skin-tone line) or **Histogram**. They only redraw when the picture changes, so they don't slow playback down.
+- **📱 Safe zones and pace check:**
+  - **Safe zones** (button above the player) show the action and title safe areas. On vertical video they shade where phone apps put their top bar, side buttons and caption, so your text doesn't end up underneath them.
+  - **Pace check (P)** marks shots that drag on (over 3.5 s on vertical video, 6 s on landscape) and cuts so quick they look like mistakes. It also tells you your average shot length and how soon your first cut comes.
+- **🤖 Claude can make edits like these too:** the Claude connector can now add or remove speed ramps and apply edit styles ("give this a phonk edit"). Each one is still a single undo step. Claude now knows 27 tools.
+
 ## What's new in 1.22
 
 - **🤖 Let Claude help you edit:** Cutroom now has a built-in connector, so Claude (Claude Desktop or Claude Code) can work on your project with you. It's **off until you switch it on**.
@@ -585,6 +615,8 @@ Video collaboration was re-tested end to end, and both copies stayed identical w
 - Unlimited video and audio tracks. You can drag and drop, trim with edge handles, snap to clip edges, the playhead and markers, and select several clips with a marquee or Ctrl/Shift-click.
 - Split at the playhead (**S**), blade tool (**B**), ripple delete (**Shift+Del**), a ripple-trim mode, duplicate, copy and paste, nudge (**Alt+←/→**), close gaps, and markers (**M**).
 - Freeze frames, speed from 0.1× to 10× with pitch kept, and detaching audio from video.
+- **Speed ramps** with 9 presets and a curve editor, and pro tools: slip (**Y**), slide (**U**), rate stretch (**Shift+R**) and track select forward (**A**).
+- **Workspaces** for editing, effects, colour, audio and captions (**Alt+1…5**), plus a pace check (**P**) for short-form video.
 - Undo and redo for every action (**Ctrl+Z / Ctrl+Y**).
 
 **Visuals**
@@ -594,6 +626,8 @@ Video collaboration was re-tested end to end, and both copies stayed identical w
 - Color: brightness, contrast, saturation, temperature, hue, blur, vignette, black and white, sepia, and invert, plus 14 filter presets.
 - Text with any installed font: outline, shadow, background box, letter spacing, and 10 presets. In and out animations include pop, rise, typewriter, focus, and Ken Burns.
 - Solid-color clips, and canvas sizes of 16:9, 9:16, 1:1, 4:5, 4:3, and 21:9.
+- **Beat & velocity effects** (echo trail, beat punch, beat hit, speed smear) and one-click **edit styles** for TikTok-style edits.
+- **Video scopes** (waveform, RGB parade, vectorscope, histogram) and **safe zones** for TV and phone screens.
 
 **Audio**
 - Live waveforms, per-clip volume up to 200%, fades, and mute or hide per track.
@@ -637,6 +671,9 @@ Video collaboration was re-tested end to end, and both copies stayed identical w
 | Group / ungroup | Ctrl+G / Ctrl+Shift+G |
 | Range select / duplicate-drag | Shift+click / Alt+drag |
 | Record voiceover / add text | R / T |
+| Slip / slide / rate stretch / track select forward | Y / U / Shift+R / A |
+| Workspaces (Edit, Effects, Color, Audio, Captions) | Alt+1 … Alt+5 |
+| Pace check | P |
 | Pen mask: close / undo point / cancel | Enter / Backspace / Esc |
 | Photo: pen, quick select, quick mask | P, K, Q |
 | Photo: Remove tool, content-aware fill | J (press twice), Shift+Del |

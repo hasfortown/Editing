@@ -166,7 +166,7 @@
       }
     };
     const srcPath = C.mediaPath(m);
-    const span = c.kind === 'video' ? c.duration * (c.speed || 1) : 0;
+    const span = c.kind === 'video' ? C.srcSpan(c) : 0;
     let tok = 0;
     const grab = async () => {
       const my = ++tok; lo.style.display = '';

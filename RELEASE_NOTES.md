@@ -1,7 +1,37 @@
 ## Download
-Click **Cutroom-Setup-1.22.0.exe** under *Assets* below, then run it. It updates your existing install, or click **Update** in Cutroom.
+Click **Cutroom-Setup-1.23.0.exe** under *Assets* below, then run it. It updates your existing install, or click **Update** in Cutroom.
 If Windows SmartScreen says "Windows protected your PC", click **More info → Run anyway**.
-**Collaborating?** 1.22 works with friends who still have 1.21 or 1.20.
+**Collaborating?** 1.23 works with friends who still have 1.22 or 1.21. Ask them to update to see speed ramps and the new effects: older versions play ramped clips at one steady speed and skip effects they don't know.
+
+## What's new in 1.23
+
+- **⚡ Speed ramps:** make a clip race, slow right down for the big moment, then race off again, like the velocity edits on TikTok and Reels.
+  - Select a video clip, open the **Speed** tab and pick a ramp: **Velocity, Slow hit, Launch, Double hit, Time stop, Rush in, Rush out, Speed up** or **Slow down**.
+  - **Bend it yourself** in the curve editor: drag the dots up for faster and down for slower (they snap to ¼×, ½×, 1×, 2× and 4×; hold Shift for any speed), double-click to add a dot and right-click to remove one.
+  - A ramp never throws away footage: the clip gets shorter or longer to fit, and the clips after it move along with it. The sound is ramped too.
+  - Ramped clips show a speed line on the timeline. Splitting, trimming, slip and combine all keep the right frames, and the export matches the preview frame for frame.
+- **🥁 Beat & velocity effects:** a new effects group for short-form edits.
+  - **Echo trail** leaves fading copies behind anything that moves, as a blend, glow or rainbow trail. Switch on **Only when fast** to trail just the fast parts of a ramp.
+  - **Beat punch** zooms, shakes and tilts on every beat. **Beat hit** flashes, splits the colours, zoom-blurs, glows, inverts or goes black and white on every beat.
+  - They follow your **beat markers** (from **Detect beats**), any markers you place yourself, or a tempo you type in.
+  - **Speed smear** streaks the picture sideways, up and down, or as a zoom while a ramp is going fast.
+  - 3 new transitions in a new **Edit hits** group: **Impact** (flash + shake), **Speed smear** and **Zoom blur**.
+- **🎬 Edit styles in one click:** **Velocity edit, Phonk edit, Hype highlight, Anime edit** and **Soft glow vlog**.
+  - Open them from the **Effects** panel (or Ctrl+K and type "edit style"). Pick a style and Cutroom finds the beats in your music, ramps your clips, adds transitions on the cuts and puts the look on a top track that you can tweak or delete.
+  - Tick off the parts you don't want: beats, ramps, transitions or the look. The looks are also under **Preset looks** in the Effects panel, so you can use one on its own.
+  - The whole style is **one undo step**.
+- **🖥️ Workspaces and pro editing tools:** the layout ideas that the big editors use, in Cutroom's own style.
+  - **Workspaces** at the top: **Edit, Effects, Color, Audio** and **Captions** (Alt+1 to Alt+5). Each one opens the right panels and remembers its own timeline height. Right-click one to reset it. Nothing is ever hidden away: every tool still works in every workspace.
+  - **Slip tool (Y):** drag a clip to use earlier or later footage without moving it.
+  - **Slide tool (U):** drag a clip between its neighbours. The clip before gets longer and the clip after gets shorter, so nothing else moves.
+  - **Rate stretch (Shift+R):** drag a clip's edge to make it fit a gap; the speed changes so the same footage fills the new length. **R** still records a voiceover.
+  - **Track select forward (A):** click to grab a clip and everything after it on the track (hold Shift for every track), then drag to make room.
+  - The **keyboard shortcuts list (?)** has a new Pro tools group.
+- **📊 Video scopes:** turn on scopes from the player (or use the **Color** workspace) for a **Waveform**, **RGB parade**, **Vectorscope** (with colour targets and a skin-tone line) or **Histogram**. They only redraw when the picture changes, so they don't slow playback down.
+- **📱 Safe zones and pace check:**
+  - **Safe zones** (button above the player) show the action and title safe areas. On vertical video they shade where phone apps put their top bar, side buttons and caption, so your text doesn't end up underneath them.
+  - **Pace check (P)** marks shots that drag on (over 3.5 s on vertical video, 6 s on landscape) and cuts so quick they look like mistakes. It also tells you your average shot length and how soon your first cut comes.
+- **🤖 Claude can make edits like these too:** the Claude connector can now add or remove speed ramps and apply edit styles ("give this a phonk edit"). Each one is still a single undo step. Claude now knows 27 tools.
 
 ## What's new in 1.22
 

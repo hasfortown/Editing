@@ -121,6 +121,7 @@
     tracksEl.querySelectorAll('.clip').forEach(drawClipCanvases);
     C.$('#tlClipCount').textContent = '';
     T.updatePlayhead(); drawRuler(); T.renderMarkers(); T.renderPeers();
+    C.emit('tlRendered', tracksEl);
   };
 
   function clipEl(c, tr) {
@@ -136,7 +137,7 @@
     const el = C.h(`<div class="clip kind-${c.kind} ${sel ? 'selected' : ''} ${c.muted ? 'muted-clip' : ''} ${fresh ? 'just-added' : ''}" data-clip="${c.id}" style="left:${c.start * pps}px;width:${w}px">
       ${c.label ? `<div class="label-bar" style="background:${c.label}"></div>` : ''}
       <div class="clip-label">${C.icon(icon)}<span>${C.esc(label)}</span>${status}${c.freeze ? '<span class="tag">FREEZE</span>' : ''}${c.group ? `<span class="tag link-tag" data-tip="Linked — click to unlink (Alt+click a clip to pick just that one)">${C.icon('link')}</span>` : ''}${c.effects && c.effects.length && c.kind !== 'effect' ? `<span class="tag" title="${c.effects.length} effect(s)">fx</span>` : ''}${c.blend && c.blend !== 'source-over' ? '<span class="tag">BLEND</span>' : ''}</div>
-      ${c.speed !== 1 ? `<span class="speed-tag">${+c.speed.toFixed(2)}×</span>` : ''}
+      ${C.isRamped(c) ? `<span class="speed-tag ramp" data-tip="Speed ramp — ${C.esc(c.ramp.name || 'custom')}">${C.icon('ramp')}${c.speed !== 1 ? +c.speed.toFixed(2) + '×' : ''}</span>` : c.speed !== 1 ? `<span class="speed-tag">${+c.speed.toFixed(2)}×</span>` : ''}
       <div class="trim l"></div><div class="trim r"></div></div>`);
     el.querySelectorAll('.clip-label svg').forEach((sv) => { sv.style.cssText = 'width:12px;height:12px;flex:none'; });
     if (C.kf.any(c)) {
@@ -149,6 +150,7 @@
       ${fi > 0 ? `<polygon points="0,0 ${fi},0 0,100" fill="rgba(0,0,0,.45)"/><line x1="0" y1="100" x2="${fi}" y2="0" stroke="rgba(255,255,255,.7)" stroke-width="1.2" vector-effect="non-scaling-stroke"/>` : ''}
       ${fo > 0 ? `<polygon points="${w - fo},0 ${w},0 ${w},100" fill="rgba(0,0,0,.45)"/><line x1="${w - fo}" y1="0" x2="${w}" y2="100" stroke="rgba(255,255,255,.7)" stroke-width="1.2" vector-effect="non-scaling-stroke"/>` : ''}
     </svg>`);
+    if (C.isRamped(c)) el.insertAdjacentHTML('beforeend', C.speedRamp.clipOverlay(c, w));
     if (w > 40) {
       el.insertAdjacentHTML('beforeend', `<div class="fade-h" data-fade="in" style="left:${Math.max(5, fi)}px" data-tip="Fade in"></div><div class="fade-h" data-fade="out" style="left:${Math.min(w - 5, w - fo)}px" data-tip="Fade out"></div>`);
     }
@@ -177,7 +179,7 @@
       const tw = stripH * aspect;
       x.globalAlpha = 0.92;
       for (let px = 0; px < W; px += tw) {
-        const st = c.kind === 'video' ? (c.freeze ? c.in : c.in + ((px + tw / 2) / pps) * c.speed) : 0;
+        const st = c.kind === 'video' ? (c.freeze ? c.in : c.in + C.srcOffset(c, (px + tw / 2) / pps)) : 0;
         const img = c.kind === 'image' ? r.img : C.thumbAt(m.id, st);
         if (img) x.drawImage(img, px, 0, tw, stripH);
       }
@@ -196,8 +198,9 @@
       x.fillStyle = tc.wave || (c.kind === 'audio' ? 'rgba(160,255,214,.85)' : 'rgba(120,230,190,.85)');
       const peaks = r.peaks; const mid = c.kind === 'audio' ? wh * 0.55 : wh / 2;
       const amp = (c.kind === 'audio' ? wh * 0.42 : wh * 0.46) * Math.min(1.6, c.volume);
+      let s1 = c.in;
       for (let px = 0; px < W; px++) {
-        const s0 = c.in + (px / pps) * c.speed, s1 = c.in + ((px + 1) / pps) * c.speed;
+        const s0 = s1; s1 = c.in + C.srcOffset(c, (px + 1) / pps);
         let i0 = Math.floor(s0 * 100), i1 = Math.max(i0 + 1, Math.ceil(s1 * 100));
         let v = 0; for (let i = i0; i < i1 && i < peaks.length; i++) if (peaks[i] > v) v = peaks[i];
         const hh = Math.max(0.5, v * amp);
@@ -376,10 +379,11 @@
     const lane = e.target.closest('.track-lane');
     if (!lane) return;
     const tr = C.project.tracks[lane.parentElement.dataset.track];
-    if (!clipE) { return marqueeStart(e); }
+    if (!clipE) { if (C.pro && C.pro.toolDown(e, null, lane, tr)) return; return marqueeStart(e); }
     const c = C.getClip(clipE.dataset.clip); if (!c) return;
     if (tr && tr.locked) { C.toast('Track is locked', 'info', 1500); return; }
     e.preventDefault();
+    if (C.pro && C.pro.toolDown(e, c, lane, tr, clipE)) return;
     if (C.UI.tool === 'blade') {
       const t = T.bladeTime(e, c);
       // linked clips (a video and its audio layers) are cut together, unless Alt is held
@@ -447,6 +451,10 @@
     addEventListener('pointermove', move); addEventListener('pointerup', up);
   }
 
+  T.moveDrag = (e, primary) => moveDrag(e, primary, false);
+  T.showSnap = (t) => showSnap(t);
+  T.snapPoints = (ex) => snapPoints(ex);
+  T.beginDrag = () => beginDrag(); T.endDrag = () => endDrag();
   function beginDrag() { C.UI.dragging = true; if (C.UI.playing) C.engine.pause(); }
   function endDrag() { C.UI.dragging = false; showSnap(null); if (pending) T.render(); }
 
@@ -539,7 +547,7 @@
     e.stopPropagation();
     beginDrag();
     const x0 = e.clientX;
-    const o = { start: c.start, duration: c.duration, in: c.in, end: C.clipEnd(c) };
+    const o = { start: c.start, duration: c.duration, in: c.in, ramp: c.ramp, end: C.clipEnd(c) };
     const neighbors = C.clipsOn(c.trackId).filter((x) => x.id !== c.id);
     const prevEnd = Math.max(0, ...neighbors.filter((x) => C.clipEnd(x) <= o.start + 1e-4).map(C.clipEnd));
     const nextStart = Math.min(Infinity, ...neighbors.filter((x) => x.start >= o.end - 1e-4).map((x) => x.start));
@@ -548,6 +556,9 @@
     const fr = C.frame();
     const pts = snapPoints(new Set([c.id]));
     const ripple = C.UI.ripple;
+    // how far the head can go back / the tail can go on before running out of footage (follows a speed ramp)
+    const headRoom = isMedia && !c.freeze ? C.tlOffset(c, -o.in) : 0;
+    const tailRoom = isMedia && !c.freeze && m && m.duration ? C.tlOffset(c, m.duration - o.in) : Infinity;
     const move = (ev) => {
       let dt = (ev.clientX - x0) / C.UI.pps;
       let snapT = null;
@@ -555,16 +566,16 @@
         let s = o.start + dt;
         if (C.UI.snap && !ev.shiftKey) { for (const p of pts) if (Math.abs(p - s) < 8 / C.UI.pps) { s = p; snapT = p; break; } }
         s = Math.max(s, prevEnd, 0);
-        if (isMedia && !c.freeze) s = Math.max(s, o.start - o.in / c.speed);
+        if (isMedia && !c.freeze) s = Math.max(s, o.start + headRoom);
         s = Math.min(s, o.end - fr);
         c.start = s; c.duration = o.end - s;
-        if (isMedia && !c.freeze) c.in = Math.max(0, o.in + (s - o.start) * c.speed);
+        c.in = o.in; c.ramp = o.ramp; C.headMoved(c, s - o.start);
       } else {
         let en = o.end + dt;
         if (C.UI.snap && !ev.shiftKey) { for (const p of pts) if (Math.abs(p - en) < 8 / C.UI.pps) { en = p; snapT = p; break; } }
         if (!ripple) en = Math.min(en, nextStart);
         en = Math.max(en, o.start + fr);
-        if (isMedia && !c.freeze && m && m.duration) en = Math.min(en, o.start + (m.duration - c.in) / c.speed);
+        if (isMedia && !c.freeze && m && m.duration) en = Math.min(en, o.start + tailRoom);
         c.duration = en - o.start;
       }
       c.fadeIn = Math.min(c.fadeIn, c.duration); c.fadeOut = Math.min(c.fadeOut, c.duration - c.fadeIn);
@@ -574,11 +585,12 @@
     };
     const up = () => {
       removeEventListener('pointermove', move); removeEventListener('pointerup', up);
-      const nv = { start: c.start, duration: c.duration, in: c.in };
-      Object.assign(c, { start: o.start, duration: o.duration, in: o.in });
+      const nv = { start: c.start, duration: c.duration, in: c.in, ramp: c.ramp };
+      Object.assign(c, { start: o.start, duration: o.duration, in: o.in, ramp: o.ramp });
       endDrag();
       C.act('Trim clip', () => {
-        Object.assign(c, { start: C.snapTime(nv.start), duration: Math.max(fr, C.snapTime(nv.duration)), in: nv.in });
+        Object.assign(c, { start: C.snapTime(nv.start), duration: Math.max(fr, C.snapTime(nv.duration)), in: nv.in, ramp: nv.ramp });
+        if (c.ramp === undefined) delete c.ramp;
         if (side === 'l' && Math.abs(c.start - o.start) > 1e-6) C.kf.shift(c, -(c.start - o.start));
         if (ripple && side === 'r') {
           const delta = C.clipEnd(c) - o.end;
@@ -788,7 +800,7 @@
     const b = C.deep(c);
     b.id = C.uid('c_');
     b.start = t; b.duration = C.clipEnd(c) - t;
-    if ((c.kind === 'video' || c.kind === 'audio') && !c.freeze) b.in = c.in + (t - c.start) * c.speed;
+    C.headMoved(b, t - c.start);
     b.transition = null; b.fadeIn = 0; b.anim = Object.assign({}, b.anim, { in: 'none' });
     c.duration = t - c.start; c.fadeOut = 0; c.anim = Object.assign({}, c.anim, { out: 'none' });
     c.fadeIn = Math.min(c.fadeIn, c.duration); b.fadeOut = Math.min(b.fadeOut, b.duration);

@@ -249,12 +249,12 @@
           job = 'cap' + Date.now(); const label = list.length > 1 ? ` (${i + 1} of ${list.length})` : '';
           progressCb = (p) => { if (p.id === job && p.phase === 'listen') setP(`Listening${label}… ${Math.round(p.p * 100)}%`, (i + p.p) / list.length); };
           setP(`Listening${label}…`, i / list.length);
-          const inS = c.freeze ? 0 : c.in || 0, dur = c.duration * (c.speed || 1);
+          const inS = c.freeze ? 0 : c.in || 0, dur = C.srcSpan(c);
           const r = await N.captionsTranscribe({ path: src, start: inS, dur, language: P.lang, model: P.model, id: job });
           job = null;
           if (r.cancelled) return;
           if (!r.ok) throw new Error(r.error || 'Transcription failed');
-          for (const g of r.segments) { const s = c.start + g.start / (c.speed || 1), e = c.start + g.end / (c.speed || 1); if (e <= c.start || s >= C.clipEnd(c)) continue; segs.push({ start: Math.max(c.start, s), end: Math.min(C.clipEnd(c), e), text: g.text }); }
+          for (const g of r.segments) { const s = c.start + C.tlOffset(c, g.start), e = c.start + C.tlOffset(c, g.end); if (e <= c.start || s >= C.clipEnd(c)) continue; segs.push({ start: Math.max(c.start, s), end: Math.min(C.clipEnd(c), e), text: g.text }); }
         }
         const words = CP.wordsFromSegments(segs, { fillers: P.fillers });
         if (!words.length) { setP('No speech was found in those clips.', 1); C.toast('No speech found — try another clip or language', 'info', 4000); running = false; go.disabled = false; return; }

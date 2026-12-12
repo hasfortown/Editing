@@ -238,7 +238,9 @@
       case 'effects': return json(C.fx.DEFS.filter((d) => !d.hidden).map((d) => ({ id: d.id, name: d.name, category: d.cat, settings: d.params.filter((p) => p.type === 'range' || p.type === 'color' || p.type === 'bool' || p.type === undefined).map((p) => (p.type === 'range' ? { key: p.key, label: p.label, min: p.min, max: p.max, default: p.def } : { key: p.key, label: p.label, default: p.def })) })));
       case 'transitions': return json(C.TRANSITIONS.map((t) => ({ id: t.id, name: t.name })));
       case 'fonts': return json(C.FONTS);
-      default: fail('kind must be one of animation_presets, curves, clip_animations, text_styles, filters, effects, transitions, fonts');
+      case 'speed_ramps': return json(C.speedRamp.PRESETS.map((p) => ({ id: p.id, name: p.name, what: p.tip, speeds: p.pts.map(([u, m]) => ({ at: r3(u), speed: m })) })));
+      case 'edit_styles': return json(C.editStyles.STYLES.map((s) => ({ id: s.id, name: s.name, what: s.desc, speed_ramp: s.ramp || 'none', transition: s.tr })));
+      default: fail('kind must be one of animation_presets, curves, clip_animations, text_styles, filters, effects, transitions, fonts, speed_ramps, edit_styles');
     }
   };
 
@@ -350,10 +352,16 @@
             const m = C.mediaOf(c); const max = m && m.duration ? Math.max(0, m.duration - 0.05) : Infinity;
             const nv = numArg(v, k, { min: 0, max }); for (const x of [c, ...twins]) x.in = nv; break;
           }
+          case 'speed_ramp': {
+            if (!isAV(c) || c.freeze) { ignored.push(k); break; }
+            if (['none', 'off', 'remove', ''].includes(norm(v))) C.speedRamp.remove([c], { noUndo: true });
+            else { const p = pick(C.speedRamp.PRESETS, v, 'speed ramp', (x) => x.id, (x) => x.name); C.speedRamp.apply([c], p, { noUndo: true }); notes.push(`Speed ramp "${p.name}": ${c.id} is now ${secs(c.duration)} long (same footage).`); }
+            break;
+          }
           case 'speed': {
             if (!isAV(c)) { ignored.push(k); break; }
             const sp = numArg(v, k, { min: 0.1, max: 16 });
-            for (const x of [c, ...twins]) { const src = x.duration * x.speed; x.speed = sp; x.duration = Math.max(C.frame(), C.snapTime(src / sp)); }
+            for (const x of [c, ...twins]) C.setClipSpeed(x, sp);
             break;
           }
           case 'volume': {
@@ -471,6 +479,16 @@
     return text(tr ? `${c.id} now starts with "${tr.name}" (${secs(c.transition ? c.transition.duration : d)}).` : `Removed the transition at the start of ${c.id}.`);
   };
 
+  H.apply_edit_style = async (a) => {
+    const st = pick(C.editStyles.STYLES, a.style, 'edit style', (s) => s.id, (s) => s.name);
+    if (a.clip_ids && a.clip_ids.length) C.select(a.clip_ids.map(clipOf).map((c) => c.id));
+    else C.select([]);
+    const before = new Set(Object.keys(C.project.clips));
+    const r = await edit(`Edit style: ${st.name}`, () => C.editStyles.apply(st.id, { beats: a.find_beats !== false, ramps: a.speed_ramps !== false, transitions: a.transitions !== false, look: a.look !== false }), (res) => (res ? Object.keys(C.project.clips).filter((id) => !before.has(id)).concat(C.editStyles.targets().map((c) => c.id)) : []));
+    if (!r) fail('There are no video clips to style. Put some video on the timeline first.');
+    return json({ style: st.id, beat_markers: r.beats, speed_ramps: r.ramps, transitions: r.transitions, effect_clip: r.look }, `Applied "${st.name}"${r.beats ? ` with hits on ${r.beats} beats` : ' (no beat markers, so hits follow 120 BPM)'}${r.ramps ? `, ${r.ramps} speed ramps` : ''}${r.transitions ? `, ${r.transitions} transitions` : ''}${r.look ? `, and the look as effect clip ${r.look} on top` : ''}. One undo takes the style back.`);
+  };
+
   H.apply_filter = async (a) => {
     const list = (a.clip_ids || []).map(clipOf).filter((c) => c.kind !== 'audio'); if (!list.length) fail('Give clip_ids of visual clips.');
     const f = pick(C.FILTERS, a.filter, 'filter', (x) => x.id, (x) => x.name);
@@ -539,7 +557,7 @@
     split_clip: (a) => `Split ${clipName(a.clip_id)} at ${secs(a.time || 0)}`, delete_clips: (a) => `Delete ${(a.clip_ids || []).map(clipName).join(', ')}`,
     cut_ranges: (a) => `Cut out ${(a.ranges || []).length} part(s) (${r2((a.ranges || []).reduce((s, r) => s + ((r && r[1] - r[0]) || 0), 0))} s)`,
     animate_clip: (a) => `Animate ${clipName(a.clip_id)}: ${a.preset}`, set_keyframes: (a) => `Keyframe ${a.property} on ${clipName(a.clip_id)}`,
-    set_transition: (a) => `Transition “${a.type}” on ${clipName(a.clip_id)}`, apply_filter: (a) => `Filter “${a.filter}” on ${(a.clip_ids || []).length} clip(s)`,
+    set_transition: (a) => `Transition “${a.type}” on ${clipName(a.clip_id)}`, apply_edit_style: (a) => `Edit style “${a.style}”${(a.clip_ids || []).length ? ` on ${a.clip_ids.length} clip(s)` : ''}`, apply_filter: (a) => `Filter “${a.filter}” on ${(a.clip_ids || []).length} clip(s)`,
     add_effect: (a) => `Effect “${a.effect}” on ${clipName(a.clip_id)}`, remove_effect: (a) => `Remove “${a.effect}” from ${clipName(a.clip_id)}`,
     add_marker: (a) => `Marker at ${secs(a.time || 0)}${a.label ? ': ' + a.label : ''}`, set_playhead: (a) => `Move the playhead to ${secs(a.time || 0)}`,
     select_clips: (a) => `Select ${(a.clip_ids || []).length} clip(s)`, undo: (a) => `Undo ${a.steps || 1} step(s)`, redo: (a) => `Redo ${a.steps || 1} step(s)`,

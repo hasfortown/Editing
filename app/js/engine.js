@@ -163,15 +163,17 @@
       ids.add(c.id);
       const el = p.el;
       if (playing && !c.freeze) {
-        if (Math.abs(el.playbackRate - c.speed) > 1e-3) el.playbackRate = c.speed;
+        // a speed ramp changes the rate every frame; media elements play 1/16× to 16×
+        const sp = C.clamp(C.speedAt(c, t), 0.0625, 16);
+        if (Math.abs(el.playbackRate - sp) > 1e-3) el.playbackRate = sp;
         const drift = Math.abs(el.currentTime - n.src);
         if (el.paused) { if (drift > 0.05) el.currentTime = n.src; el.play().catch(() => {}); }
-        else if (hard || drift > 0.25 + 0.1 * c.speed) el.currentTime = n.src;
+        else if (hard || drift > 0.25 + 0.1 * sp) el.currentTime = n.src;
         if (p.alt) {
           if (p.gain) p.gain.gain.value = 0;
           const a = p.alt.el; const ad = Math.abs(a.currentTime - n.src);
-          if (Math.abs(a.playbackRate - c.speed) > 1e-3) a.playbackRate = c.speed;
-          if (a.paused) { if (ad > 0.05) a.currentTime = n.src; a.play().catch(() => {}); } else if (hard || ad > 0.25 + 0.1 * c.speed) a.currentTime = n.src;
+          if (Math.abs(a.playbackRate - sp) > 1e-3) a.playbackRate = sp;
+          if (a.paused) { if (ad > 0.05) a.currentTime = n.src; a.play().catch(() => {}); } else if (hard || ad > 0.25 + 0.1 * sp) a.currentTime = n.src;
           if (p.alt.gain) p.alt.gain.gain.setTargetAtTime(C.audioGain(c, t), E.ac.currentTime, 0.012);
         } else if (p.gain) p.gain.gain.setTargetAtTime(C.audioGain(c, t), E.ac.currentTime, 0.012);
       } else {
@@ -245,7 +247,7 @@
       const sf = Math.min(1, Math.max(W / mw, H / mh) * Math.max(1, c.t.scale));
       const w = even(mw * sf), h = even(mh * sf);
       const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-      s = { key: 'x' + (n++) + c.id, cv, cx: cv.getContext('2d'), w, h, idx: -1, has: false, start: src, rate: c.freeze ? 1 : fps * c.speed, failed: false };
+      s = { key: 'x' + (n++) + c.id, cv, cx: cv.getContext('2d'), w, h, idx: -1, has: false, start: src, rate: C.decodeRate(c, fps), failed: false };
       st.set(c.id, s);
       try { await window.native.decOpen({ key: s.key, path: C.mediaPath(m), start: src, rate: s.rate, width: w, height: h }); }
       catch (e) { s.failed = true; }

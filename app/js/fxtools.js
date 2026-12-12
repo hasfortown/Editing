@@ -39,7 +39,7 @@
     return c.kind === 'video' && m.hasVideo !== false ? '' : 'Works on videos';
   };
   // the part of the file the clip uses
-  const rangeOf = (c) => ({ start: Math.max(0, c.in || 0), dur: Math.max(0.1, c.duration * (c.speed || 1)) });
+  const rangeOf = (c) => ({ start: Math.max(0, c.in || 0), dur: Math.max(0.1, C.srcSpan(c)) });
 
   // ---------- jobs (keep running when the window is closed) ----------
   const jobs = new Map(); // id -> { onProgress }
@@ -226,7 +226,7 @@
       };
       draw();
       const p = C.mediaPath(m);
-      N.frame({ path: p, t: (c.in || 0) + Math.min(1, c.duration * (c.speed || 1) / 2), width: 960 }).then((url) => {
+      N.frame({ path: p, t: (c.in || 0) + Math.min(1, C.srcSpan(c) / 2), width: 960 }).then((url) => {
         if (!url) { lo.textContent = 'Couldn’t read a frame — you can still place the box'; return; }
         const im = new Image(); im.onload = () => { boxState.img = im; lo.remove(); draw(); }; im.src = url;
       }).catch(() => { lo.textContent = 'Couldn’t read a frame'; });

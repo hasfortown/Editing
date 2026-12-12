@@ -132,9 +132,21 @@
     for (let y = 0; y < H; y += step) { const dx = Math.sin(y * (12 / H) * Math.PI + raw * 18) * a * W * 0.035; ctx.drawImage(fc, 0, y * k, fc.width, step * k, dx, y, W, step + 0.5); }
   };
 
+  // ----- short-form edit transitions (1.23) -----
+  C.TR_DRAW.impact = (S) => { const { raw, W, H } = S; const a = Math.sin(raw * Math.PI); const j = (n) => (rnd(Math.floor(raw * 30) * 5.3 + n) - 0.5) * 2 * a; (raw < 0.5 ? S.A : S.B)({ dx: j(1) * W * 0.04, dy: j(2) * H * 0.04, rot: j(3) * 3, scale: 1 + a * 0.16 }); flashOver(S, '#fff', 0.5, 0.95); };
+  C.TR_DRAW.smear = (S) => { const { raw, W } = S; const a = Math.sin(raw * Math.PI); if (raw < 0.5) S.A({ dx: -ease.in(raw * 2) * W * 0.4, sx: 1 + a * 0.7, blur: a * W * 0.018 }); else S.B({ dx: (1 - ease.out((raw - 0.5) * 2)) * W * 0.4, sx: 1 + a * 0.7, blur: a * W * 0.018 }); };
+  C.TR_DRAW.zoomBlurIn = (S) => {
+    const { raw, W, H, ctx } = S; const a = Math.sin(raw * Math.PI); const first = raw < 0.5; const g = S.off('trZb');
+    (first ? S.A : S.B)({ scale: first ? 1 + ease.in(raw * 2) * 0.9 : 1.9 - ease.out((raw - 0.5) * 2) * 0.9 }, g);
+    ctx.save(); ctx.drawImage(g.canvas, 0, 0, W, H); const n = 6;
+    for (let i = 1; i <= n; i++) { const k = 1 + a * 0.06 * i; ctx.globalAlpha = (a * 0.5) / i; ctx.drawImage(g.canvas, (W - W * k) / 2, (H - H * k) / 2, W * k, H * k); }
+    ctx.restore();
+  };
+
   // categories + names for the library (anim = legacy css keyframes, kept for compatibility)
   const T = (id, name, cat) => ({ id, name, cat });
   const LIST = [
+    T('impact', 'Impact (flash + shake)', 'Edit hits'), T('smear', 'Speed smear', 'Edit hits'), T('zoomBlurIn', 'Zoom blur', 'Edit hits'),
     T('dissolve', 'Cross dissolve', 'Basic'), T('fadeblack', 'Dip to black', 'Basic'), T('fadewhite', 'Dip to white', 'Basic'), T('flash', 'Flash', 'Basic'), T('overexpose', 'Overexpose', 'Basic'), T('dissolveNoise', 'Noise dissolve', 'Basic'), T('blur', 'Blur', 'Basic'),
     T('slideLeft', 'Slide left', 'Slide & push'), T('slideRight', 'Slide right', 'Slide & push'), T('slideUp', 'Slide up', 'Slide & push'), T('slideDown', 'Slide down', 'Slide & push'), T('push', 'Push left', 'Slide & push'), T('pushRight', 'Push right', 'Slide & push'), T('pushUp', 'Push up', 'Slide & push'), T('pushDown', 'Push down', 'Slide & push'),
     T('whipLeft', 'Whip pan left', 'Slide & push'), T('whipRight', 'Whip pan right', 'Slide & push'), T('whipUp', 'Whip pan up', 'Slide & push'), T('squeeze', 'Squeeze', 'Slide & push'), T('stretch', 'Stretch', 'Slide & push'), T('bounceIn', 'Bounce drop', 'Slide & push'), T('split', 'Split open', 'Slide & push'), T('splitV', 'Split vertical', 'Slide & push'),

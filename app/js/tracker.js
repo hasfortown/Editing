@@ -113,7 +113,7 @@
     running = { cancel: false }; const R0 = running;
     let lost = null, done = 0; const total = Math.abs(last - f0);
     try {
-      const open = async (fromF) => window.native.decOpen({ key, path, start: C.srcTime(c, timeOf(c, fromF)), rate: fps() * c.speed, width: dw, height: dh });
+      const open = async (fromF) => window.native.decOpen({ key, path, start: C.srcTime(c, timeOf(c, fromF)), rate: C.decodeRate(c, fps()), width: dw, height: dh });
       const next = async () => { const b = await window.native.decNext(key, 0); return b && b.byteLength === dw * dh * 4 ? new Uint8ClampedArray(b.buffer, b.byteOffset, b.byteLength) : null; };
       let seq; // async iterator of [f, rgba]
       if (dir > 0) {

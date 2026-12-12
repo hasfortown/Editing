@@ -15,7 +15,7 @@
       for (const c of list) {
         if (side === 'start') {
           const d = t - c.start; const oldEnd = C.clipEnd(c);
-          if ((c.kind === 'video' || c.kind === 'audio') && !c.freeze) c.in += d * c.speed;
+          C.headMoved(c, d);
           c.duration -= d; C.kf.shift(c, -d); c.start = t; c.transition = null;
           c.fadeIn = Math.min(c.fadeIn || 0, c.duration);
           // ripple: pull the trimmed clip (and everything after it on its track) back over the gap
@@ -48,7 +48,8 @@
   // Anything else is rendered into one new video file, which then replaces the clips.
   const canStitch = (list) => list.every((c, i) => {
     if (c.kind !== 'video' || c.freeze) return false; if (!i) return true; const p = list[i - 1];
-    return c.mediaId === p.mediaId && c.trackId === p.trackId && Math.abs(c.speed - p.speed) < 1e-6 && Math.abs(c.start - C.clipEnd(p)) < fr() && Math.abs(c.in - (p.in + p.duration * p.speed)) < fr() * 1.5 * p.speed;
+    if (C.isRamped(c) || C.isRamped(p) ? !(C.isRamped(c) && C.isRamped(p) && JSON.stringify(c.ramp.pts) === JSON.stringify(p.ramp.pts) && Math.abs(c.ramp.len - p.ramp.len) < 1e-3 && Math.abs(c.ramp.a - (p.ramp.a + p.duration / p.ramp.len)) < 1e-3) : false) return false;
+    return c.mediaId === p.mediaId && c.trackId === p.trackId && Math.abs(c.speed - p.speed) < 1e-6 && Math.abs(c.start - C.clipEnd(p)) < fr() && Math.abs(c.in - (p.in + C.srcSpan(p))) < fr() * 1.5 * p.speed;
   });
   O.combine = async (list) => {
     list = (list || C.selectedClips()).filter(visual).sort((a, b) => a.start - b.start || 0);
@@ -68,6 +69,7 @@
       return C.toast('Combined into one clip', 'ok', 1500);
     }
     // render path
+    if (list.some(C.isRamped)) return C.toast('Clips with a speed ramp only re-join with other pieces of the same ramp — remove the ramp first to combine these', 'info', 4200);
     const { W, H } = { W: C.project.settings.width, H: C.project.settings.height };
     const segs = [];
     for (const c of list) {

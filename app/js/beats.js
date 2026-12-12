@@ -73,14 +73,14 @@
     const t = C.toast('Listening for the beat…', 'info', 60000);
     try {
       const x = await decode(m); const a = BT.analyze(x);
-      const inS = c.in, outS = c.in + c.duration * c.speed;
+      const inS = c.in, outS = c.in + C.srcSpan(c);
       const list = a.times.map((s, i) => ({ s, st: a.strength[i], i })).filter((b) => b.s >= inS && b.s < outS);
       // choose the phase whose beats are strongest (downbeats) when thinning
       let phase = 0; if (every > 1) { let bs = -1; for (let p = 0; p < every; p++) { const s = list.filter((b) => b.i % every === p).reduce((q, b) => q + b.st, 0); if (s > bs) { bs = s; phase = p; } } }
       const keep = list.filter((b) => every === 1 || b.i % every === phase);
       C.act('Detect beats', () => {
         for (const mk of Object.values(C.project.markers)) if (mk.beat && mk.src === c.id) delete C.project.markers[mk.id];
-        for (const b of keep) { const id = C.uid('k_'); C.project.markers[id] = { id, t: C.snapTime(c.start + (b.s - c.in) / c.speed), label: '♪', color: '#a78bfa', beat: true, src: c.id }; }
+        for (const b of keep) { const id = C.uid('k_'); C.project.markers[id] = { id, t: C.snapTime(c.start + C.tlOffset(c, b.s - c.in)), label: '♪', color: '#a78bfa', beat: true, src: c.id }; }
       });
       t && t.remove && t.remove();
       C.toast(`Found ${keep.length} beats · about ${a.bpm} BPM`, 'ok', 2600);

@@ -119,6 +119,16 @@ window.C = window.C || {};
     wand2: '<path d="m15 4 5 5L9 20H4v-5z"/><path d="m13 6 5 5"/><path d="M3 3h2M4 2v2M20 14h2M21 13v2"/>',
     curve: '<path d="M4 19C11 19 9 5 20 5"/><path d="M4 19l4.5-6M20 5l-4.5 6" opacity=".45"/><circle cx="8.5" cy="13" r="1.4"/><circle cx="15.5" cy="11" r="1.4"/>',
     bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+    ramp: '<path d="M3 17c3 0 4-10 7-10s3 10 5 10 3-6 6-6"/><path d="M3 20h18"/>',
+    trackFwd: '<path d="M4 5v14"/><path d="M8 12h12"/><path d="m16 8 4 4-4 4"/>',
+    slip: '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="m8 12-2 0"/><path d="m18 12-2 0"/><path d="m9 10-2 2 2 2"/><path d="m15 10 2 2-2 2"/>',
+    slide: '<rect x="8" y="7" width="8" height="10" rx="1.5"/><path d="M3 12h3"/><path d="M18 12h3"/><path d="m5 10-2 2 2 2"/><path d="m19 10 2 2-2 2"/>',
+    stretch: '<path d="M4 6v12"/><path d="M20 6v12"/><path d="M8 12h8"/><path d="m10 9-3 3 3 3"/><path d="m14 9 3 3-3 3"/>',
+    scopes: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M6 16c2-6 3-8 5-4s3 2 4-2 2-3 3-2"/>',
+    pace: '<path d="M3 12h2l2-6 3 12 3-9 2 3h6"/>',
+    safe: '<rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M15 8v8"/><path d="M8 18h5"/>',
+    trail: '<circle cx="17" cy="12" r="4"/><circle cx="10" cy="12" r="3" opacity=".6"/><circle cx="5" cy="12" r="2" opacity=".35"/>',
+    hit: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
     refresh: '<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/>',
   };
   C.icon = (name, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>`;

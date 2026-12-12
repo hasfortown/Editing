@@ -10,11 +10,11 @@
   const sceneCache = new Map();
   const scenesOf = async (c, th) => {
     const src = srcOf(c); if (!src) return [];
-    const sp = c.speed || 1, inS = c.in || 0, dur = c.duration * sp;
+    const inS = c.in || 0, dur = C.srcSpan(c);
     const key = `${src}|${inS.toFixed(2)}|${dur.toFixed(2)}|${th}`;
     if (!sceneCache.has(key)) sceneCache.set(key, N.scenes({ path: src, start: inS, dur, threshold: th }).then((r) => (r && r.times) || []));
     const ts = await sceneCache.get(key);
-    const out = []; for (const t of ts) { const tl = c.start + t / sp; if (tl > c.start + 0.25 && tl < C.clipEnd(c) - 0.25 && (!out.length || tl - out[out.length - 1].t > 0.3)) out.push({ t: tl, src: inS + t }); }
+    const out = []; for (const t of ts) { const tl = c.start + C.tlOffset(c, t); if (tl > c.start + 0.25 && tl < C.clipEnd(c) - 0.25 && (!out.length || tl - out[out.length - 1].t > 0.3)) out.push({ t: tl, src: inS + t }); }
     return out;
   };
   S.scenes = async () => {
@@ -87,7 +87,7 @@
   const loudCache = new Map();
   const loudOf = (c) => {
     const src = srcOf(c); if (!src) return Promise.resolve(null);
-    const sp = c.speed || 1, inS = c.freeze ? 0 : c.in || 0, dur = c.duration * sp, key = `${src}|${inS.toFixed(2)}|${dur.toFixed(2)}`;
+    const inS = c.freeze ? 0 : c.in || 0, dur = C.srcSpan(c), key = `${src}|${inS.toFixed(2)}|${dur.toFixed(2)}`;
     if (!loudCache.has(key)) loudCache.set(key, N.loudness({ path: src, start: inS, dur }).catch(() => null));
     return loudCache.get(key);
   };

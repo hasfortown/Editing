@@ -548,10 +548,7 @@
     if (c.freeze) { const s = section(body, 'Freeze frame'); s.appendChild(C.h('<p class="hint">This is a freeze frame — it holds a single frame for its whole duration. Trim it to change the length.</p>')); timing(body, c); return; }
     const s = section(body, 'Speed');
     const setSpeed = (v) => {
-      v = C.clamp(v, 0.1, 10);
-      const srcLen = c.duration * c.speed;
-      c.speed = v;
-      c.duration = Math.max(C.frame(), C.snapTime(srcLen / v));
+      C.setClipSpeed(c, v);
       const nxt = C.clipsOn(c.trackId).find((x) => x.id !== c.id && x.start >= c.start + 1e-4 && x.start < C.clipEnd(c));
       if (nxt) c.duration = Math.max(C.frame(), nxt.start - c.start);
     };
@@ -567,6 +564,7 @@
     });
     s.appendChild(chips);
     s.appendChild(C.h('<p class="hint" style="margin-top:10px">Changing speed keeps the same source footage and adjusts the clip length. Audio pitch is preserved.</p>'));
+    C.speedRamp.section(body, c, { section });
     timing(body, c);
   }
 

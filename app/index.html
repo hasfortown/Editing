@@ -6,6 +6,7 @@
 <title>Cutroom</title>
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/look.css">
+<link rel="stylesheet" href="css/pro.css">
 </head>
 <body>
 <div id="app">
@@ -18,6 +19,7 @@
       <button class="menu-btn" data-menu="smart">Smart</button>
       <button class="menu-btn" data-menu="help">Help</button>
     </div>
+    <div class="seg ws-switch" id="wsSwitch" role="tablist" aria-label="Workspaces"></div>
     <div class="seg mode-switch" id="modeSwitch"><button data-m="video" class="on" data-tip="Video editor">🎬 <span class="lbl">Video</span></button><button data-m="photo" data-tip="Photo editor">🖼️ <span class="lbl">Photo</span></button><button data-m="anim" data-tip="Frame-by-frame animation">✏️ <span class="lbl">Animate</span></button></div>
     <div class="title-wrap"><input id="projectName" class="project-name" spellcheck="false" value="Untitled project"><span id="saveState" class="save-state">Saved</span></div>
     <div class="top-right">
@@ -62,6 +64,8 @@
       <div class="viewer-head">
         <span class="viewer-title">Player</span>
         <div class="viewer-tools">
+          <button class="icon-btn toggle" id="btnSafe" data-tip="Safe zones — where titles stay readable, and where phone apps put their buttons on vertical video"></button>
+          <button class="icon-btn toggle" id="btnScopes" data-tip="Video scopes — waveform, RGB parade, vectorscope, histogram"></button>
           <select id="previewQuality" class="select compact ghost" data-tip="Preview quality">
             <option value="1">Full</option>
             <option value="0.5" selected>1/2</option>
@@ -94,6 +98,7 @@
       </div>
     </section>
 
+    <aside class="scopes-panel" id="scopesPanel"></aside>
     <aside class="inspector" id="inspector"></aside>
   </main>
 
@@ -102,8 +107,12 @@
   <section class="timeline" id="timeline">
     <div class="tl-toolbar">
       <div class="tl-tools">
-        <button class="icon-btn" id="tlSelect" data-tip="Selection tool (V)"></button>
-        <button class="icon-btn" id="tlBlade" data-tip="Blade tool (B) — click a clip to cut"></button>
+        <button class="icon-btn" id="tlSelect" data-tool="select" data-tip="Selection tool (V)"></button>
+        <button class="icon-btn" id="tlBlade" data-tool="blade" data-tip="Blade tool (B) — click a clip to cut"></button>
+        <button class="icon-btn" id="tlTrackFwd" data-tool="trackfwd" data-tip="Track select forward (A) — click to grab everything after that point on the track · Shift: on every track"></button>
+        <button class="icon-btn" id="tlSlip" data-tool="slip" data-tip="Slip (Y) — drag a clip to show an earlier or later part of its footage, without moving it"></button>
+        <button class="icon-btn" id="tlSlide" data-tool="slide" data-tip="Slide (U) — drag a clip between its neighbours; they get longer or shorter to fit"></button>
+        <button class="icon-btn" id="tlStretch" data-tool="stretch" data-tip="Rate stretch (Shift+R) — drag a clip's edge to change its speed so the same footage fills the new length"></button>
         <div class="sep"></div>
         <button class="icon-btn" id="tlSplit" data-tip="Split at playhead (S)"></button>
         <button class="icon-btn" id="tlDelete" data-tip="Delete (Del) · Ripple delete (Shift+Del)"></button>
@@ -116,6 +125,8 @@
         <button class="icon-btn rec" id="tlRecord" data-tip="Record voiceover (R)"></button>
       </div>
       <div class="tl-tools">
+        <button class="icon-btn toggle" id="tlPace" data-tip="Pace check — marks shots that drag on and cuts that are too quick (P)"></button>
+        <div class="sep"></div>
         <button class="icon-btn toggle on" id="tlSnap" data-tip="Snapping (N)"></button>
         <button class="icon-btn toggle" id="tlRipple" data-tip="Ripple editing"></button>
         <div class="sep"></div>
@@ -168,11 +179,13 @@
 <script src="js/textpro.js"></script>
 <script src="js/effects.js"></script>
   <script src="js/effects2.js"></script>
+  <script src="js/effects3.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/timeline.js"></script>
   <script src="js/cutting.js"></script>
 <script src="js/preview.js"></script>
 <script src="js/inspector.js"></script>
+  <script src="js/speedramp.js"></script>
 <script src="js/fxlib.js"></script>
   <script src="js/assets.js"></script>
   <script src="js/library.js"></script>
@@ -196,8 +209,10 @@
 <script src="js/shorts.js"></script>
 <script src="js/fxtools.js"></script>
 <script src="js/workspace.js"></script>
+<script src="js/protools.js"></script>
   <script src="js/tracker.js"></script>
   <script src="js/beats.js"></script>
+  <script src="js/editstyles.js"></script>
 <script src="js/theme.js"></script>
 <script src="js/home.js"></script>
 <script src="js/home-custom.js"></script>
