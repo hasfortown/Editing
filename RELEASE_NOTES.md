@@ -1,7 +1,18 @@
 ## Download
-Click **Cutroom-Setup-1.23.0.exe** under *Assets* below, then run it. It updates your existing install, or click **Update** in Cutroom.
+Click **Cutroom-Setup-1.24.0.exe** under *Assets* below, then run it. It updates your existing install, or click **Update** in Cutroom.
 If Windows SmartScreen says "Windows protected your PC", click **More info → Run anyway**.
-**Collaborating?** 1.23 works with friends who still have 1.22 or 1.21. Ask them to update to see speed ramps and the new effects: older versions play ramped clips at one steady speed and skip effects they don't know.
+**Collaborating?** 1.24 works with friends on 1.23 or 1.22. Themes are your own and never change anyone else's screen. Friends on 1.22 play speed-ramped clips at one steady speed until they update.
+
+## What's new in 1.24
+
+- **🩶 A new grey look, Graphite:** Cutroom's main theme is now made of neutral greys, the look most professional editors use, so your colours aren't thrown off by a tinted interface.
+  - **Flat and calm:** panels sit flat on a slightly darker frame with no glow or shadow, corners are a little tighter, and the teal accent only marks what's active. The picture sits on plain dark grey.
+  - **Easy to read:** grey doesn't mean faint. Text, labels and dividers keep strong contrast, so small labels and the lines between panels stay easy to see.
+  - **Three brightness levels:** **Graphite** (the new default), **Charcoal** (darker) and **Silver** (light grey). Find them in **Appearance → Themes** (the ✨ button at the top, or **Help → Appearance & themes…**).
+  - Timeline clips use calmer **Studio** colours, and the home screen has a quiet grey backdrop. You can still switch to the animated one in **Customise**.
+  - **Upgrading?** If you were on the old default, Cutroom switches you to Graphite once and tells you. The old blue-black colours are still there as **Classic dark**. If you picked any other theme, it stays exactly as you set it.
+- **⌨️ Menus work from the keyboard:** in right-click menus, **↑ / ↓** move, **Enter** picks and **Esc** closes. A menu also closes by itself when a window such as Export opens, instead of staying on top of it.
+- **🧹 Small fixes:** the Video editor card on the home screen shows the right number of transitions (66), the empty Animate screen follows your accent colour instead of always glowing purple, and Cutroom opens in grey straight away instead of flashing blue first.
 
 ## What's new in 1.23
 

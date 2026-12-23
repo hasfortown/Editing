@@ -16,7 +16,9 @@ Cutroom follows the industry's working conventions: panel layout, tool shortcuts
   - Timeline, Effects (searchable browser) and Effect Controls (per-clip keyframes).
   - Lumetri Color with Lumetri Scopes.
   - **Properties** (added in 25.0): a context-aware panel showing only the controls that make sense for what is selected, including several clips at once. It replaced Essential Graphics for everyday edits.
-- **Appearance.** Two dark modes, a light mode and a high-contrast option. Newer releases have cleaner menus and larger, clearer controls.
+- **Appearance.** Since the Spectrum redesign (2024), the interface is a set of **neutral greys with no colour cast**. There are three brightness levels (**Darkest**, **Dark**, **Light**) and a separate **high / low contrast** switch, in Preferences → Appearance.
+  - **How the look works:** flat panels sit on a slightly darker frame with thin gaps between them, and there are no gradients or glows. The accent colour only marks focus, selection and the playhead. Corners are small, and text is small but bright. The monitor sits on a plain dark surround, so colour is judged against neutral grey.
+  - **What users complained about** (Adobe community threads): grey text that is too faint, and timeline column dividers that are hard to see on Darkest unless high contrast is on. **Lesson:** keep the greys, but keep text and dividers clearly readable.
 - **Tools and keys.**
   - **V** selection, **A** track select forward, **B** ripple edit, **N** rolling edit.
   - **R** rate stretch, **C** razor, **Y** slip, **U** slide, **P** pen, **H** hand, **T** type.
@@ -71,7 +73,11 @@ Cutroom follows the industry's working conventions: panel layout, tool shortcuts
    - Where Cutroom already used a key differently before 1.23, the old binding stays. R was already "record voiceover", so R still records and rate stretch is **Shift+R**. P is the pace check.
    - Workspaces are Alt+1…5 (Edit, Effects, Color, Audio, Captions).
 4. **Our own look.**
-   - Teal accent (`--accent`) on near-black panels, 10 px radius, Segoe UI Variable on Windows, mono timecode.
+   - **Graphite** is the main theme (1.24): neutral greys with no colour cast (frame `#1b1b1b`, panels `#242424`, raised `#2b2b2b`, active `#373737`), flat panels with no shadow, 6 px corners, and the teal accent only for what is active.
+   - **Charcoal** (darker) and **Silver** (light grey) are the other two brightness levels. The old blue-black theme is **Classic dark**.
+   - **Readable greys:** on panels, body text is ≥ 7:1 and muted text ≥ 4.5:1, and dividers (`--line-2`) are ≥ 1.25:1. `r6.js` checks this.
+   - Grey themes set `body.ui-flat`. CSS for the flat look lives at the end of `look.css`.
+   - Segoe UI Variable on Windows, mono timecode.
    - Icons are Cutroom's line icons (`app/js/util.js` icon set).
    - Never use another product's logo, colour scheme, page names or panel art.
 5. **Nothing animates while idle.** Looping CSS animations and canvas redraws stop when nobody is looking. The Windows smoke test enforces this ("nothing keeps animating while Cutroom sits idle"). Scopes and previews redraw only while visible, and only when the frame changes.
@@ -82,6 +88,9 @@ Cutroom follows the industry's working conventions: panel layout, tool shortcuts
 
 ## 3. Sources
 
+- Premiere Pro Spectrum UI (themes, contrast): https://helpx.adobe.com/premiere-pro/using/drover-7-spectrum-ui.html
+- Spectrum UI beta feedback (readability): https://community.adobe.com/t5/premiere-pro-beta-discussions/now-in-beta-new-premiere-pro-spectrum-ui/td-p/14620306/page/2
+- Appearance preferences: https://helpx.adobe.com/premiere-pro-next/learn-the-basics/configure-preferences/appearance-preferences.html
 - Premiere Pro 25 — what's new: https://helpx.adobe.com/vn_vi/premiere-pro/using/whats-new/2025.html
 - Premiere Pro review (25.x UI): https://www.creativebloq.com/reviews/adobe-premiere-pro-review
 - Properties panel: https://helpx.adobe.com/premiere-pro/using/about-properties-panel.html

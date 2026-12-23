@@ -25,8 +25,14 @@
   const DARK = { bg: '#0d0e12', bg2: '#121318', panel: '#16171d', panel2: '#1c1d24', panel3: '#23252e', line: '#262832', line2: '#30333e', text: '#e9eaf0', text2: '#b4b7c3', muted: '#7d8191', scheme: 'dark' };
   const LIGHT = { bg: '#eef0f4', bg2: '#ffffff', panel: '#ffffff', panel2: '#f2f3f7', panel3: '#e4e6ec', line: '#e1e3ea', line2: '#cfd3dc', text: '#14161c', text2: '#3d4250', muted: '#717789', scheme: 'light' };
   const tint = (base, over) => Object.assign({}, base, over);
+  // neutral greys, no colour cast: the standard look of pro editors. Three brightness levels.
+  const GRAPHITE = { bg: '#1b1b1b', bg2: '#191919', panel: '#242424', panel2: '#2b2b2b', panel3: '#373737', line: '#333333', line2: '#414141', text: '#e8e8e8', text2: '#c4c4c4', muted: '#959595', scheme: 'dark' };
+  const CHARCOAL = { bg: '#0e0e0e', bg2: '#111111', panel: '#181818', panel2: '#1f1f1f', panel3: '#2b2b2b', line: '#292929', line2: '#373737', text: '#e6e6e6', text2: '#c0c0c0', muted: '#8e8e8e', scheme: 'dark' };
+  const SILVER = { bg: '#c9c9c9', bg2: '#f4f4f4', panel: '#e4e4e4', panel2: '#dadada', panel3: '#c6c6c6', line: '#cdcdcd', line2: '#b3b3b3', text: '#1b1b1b', text2: '#3a3a3a', muted: '#636363', scheme: 'light' };
   TH.PRESETS = [
-    { id: 'dark', name: 'Dark', base: DARK, accent: '#19d3c5' },
+    { id: 'graphite', name: 'Graphite', base: GRAPHITE, accent: '#19d3c5', clips: 'studio', flat: true },
+    { id: 'charcoal', name: 'Charcoal', base: CHARCOAL, accent: '#19d3c5', clips: 'studio', flat: true },
+    { id: 'dark', name: 'Classic dark', base: DARK, accent: '#19d3c5' },
     { id: 'midnight', name: 'Midnight', base: tint(DARK, { bg: '#0a0f1f', bg2: '#0e1428', panel: '#111933', panel2: '#17213f', panel3: '#1f2b52', line: '#1d2747', line2: '#2a3762' }), accent: '#5b8cff' },
     { id: 'neon', name: 'Neon', base: tint(TH.build(280, 30), { bg: '#07060b', bg2: '#0b0a12' }), accent: '#00e5ff', accent2: '#ff2bd6', clips: 'neon' },
     { id: 'synth', name: 'Synthwave', base: TH.build(268, 75), accent: '#ff4fd8', accent2: '#7a5cff', clips: 'sunset' },
@@ -38,6 +44,7 @@
     { id: 'slate', name: 'Slate', base: TH.build(222, 20), accent: '#7aa2f7' },
     { id: 'mono', name: 'Mono', base: tint(DARK, { bg: '#101010', bg2: '#151515', panel: '#1a1a1a', panel2: '#222222', panel3: '#2c2c2c', line: '#2a2a2a', line2: '#383838' }), accent: '#e5e5e5', clips: 'mono' },
     { id: 'contrast', name: 'High contrast', base: { bg: '#000000', bg2: '#000000', panel: '#050505', panel2: '#121212', panel3: '#262626', line: '#5c5c5c', line2: '#8a8a8a', text: '#ffffff', text2: '#f0f0f0', muted: '#cfcfcf', scheme: 'dark' }, accent: '#ffd400', clips: 'vivid' },
+    { id: 'silver', name: 'Silver', base: SILVER, accent: '#0b8f85', clips: 'studio', flat: true },
     { id: 'light', name: 'Light', base: LIGHT, accent: '#0fa89c' },
     { id: 'paper', name: 'Paper', base: tint(LIGHT, { bg: '#f4efe6', bg2: '#fffdf8', panel: '#fffdf8', panel2: '#f7f1e6', panel3: '#ece3d3', line: '#e6dccb', line2: '#d8cab3', text: '#2a241b' }), accent: '#c2410c' },
     { id: 'rose', name: 'Rose', base: tint(LIGHT, { bg: '#fbeef3', panel2: '#fdf3f6', panel3: '#f6dfe8', line: '#f0d6e0', line2: '#e6c0cf' }), accent: '#e8457c', accent2: '#ff8a5c' },
@@ -61,6 +68,7 @@
   ];
   // timeline clip colours: video, image, audio, text, colour
   TH.CLIPS = {
+    studio: ['Studio', ['#3f68c2', '#7458c2', '#2b8a67', '#c27a36', '#a24a80']],
     classic: ['Classic', ['#2f5fd8', '#7a4ee0', '#1f9d6b', '#d9822b', '#b8418f']],
     vivid: ['Vivid', ['#3b6cff', '#9b5cff', '#12b886', '#ff8a00', '#e64980']],
     pastel: ['Pastel', ['#6f8fe6', '#a98cf5', '#4fb48c', '#e3a45a', '#e07fb0']],
@@ -80,10 +88,18 @@
   const ACCENTS = ['#19d3c5', '#2ec4f1', '#5b8cff', '#7c5cff', '#c56cf0', '#ff4fd8', '#e8457c', '#ff5d5d', '#ff7a45', '#ffb020', '#f5d90a', '#4ade80', '#3ddc97', '#ffffff'];
   const LOOK_KEYS = ['preset', 'accent', 'accent2', 'gradient', 'glass', 'radius', 'clips', 'custom', 'font', 'glow', 'density'];
 
-  const DEF = { preset: 'dark', accent: null, accent2: null, gradient: 'none', wall: null, wallBlur: 14, wallDim: 0.45, glass: 0.82, radius: 10, scale: 1, density: 'cozy', font: 'default', clips: 'theme', motion: 'full', glow: false, follow: false, lightPreset: 'light', darkPreset: 'dark', custom: { hue: 200, sat: 45, scheme: 'dark', name: 'My theme' } };
+  const DEF = { v: 2, preset: 'graphite', accent: null, accent2: null, gradient: 'none', wall: null, wallBlur: 14, wallDim: 0.45, glass: 0.82, radius: 6, scale: 1, density: 'cozy', font: 'default', clips: 'theme', motion: 'full', glow: false, follow: false, lightPreset: 'silver', darkPreset: 'graphite', custom: { hue: 200, sat: 45, scheme: 'dark', name: 'My theme' } };
   const cfg = (TH.cfg = JSON.parse(JSON.stringify(DEF)));
-  try { Object.assign(cfg, JSON.parse(localStorage.getItem('cutroom.theme') || '{}')); } catch (_) {}
+  let stored = null; try { stored = JSON.parse(localStorage.getItem('cutroom.theme') || 'null'); if (stored && typeof stored === 'object') Object.assign(cfg, stored); else stored = null; } catch (_) {}
   if (!cfg.custom || typeof cfg.custom !== 'object') cfg.custom = Object.assign({}, DEF.custom);
+  // 1.24: the main theme became Graphite (neutral grey). Anyone still on the old default moves over once;
+  // the old colours stay available as "Classic dark".
+  if (stored && !stored.v) {
+    if (cfg.preset === 'dark') { cfg.preset = 'graphite'; if (+cfg.radius === 10) cfg.radius = 6; TH.migrated = true; }
+    if (cfg.darkPreset === 'dark') cfg.darkPreset = 'graphite';
+    if (cfg.lightPreset === 'light') cfg.lightPreset = 'silver';
+    cfg.v = 2;
+  }
   if (matchMedia('(prefers-reduced-motion: reduce)').matches && !localStorage.getItem('cutroom.theme')) cfg.motion = 'reduced';
 
   const sysDark = () => { try { return matchMedia('(prefers-color-scheme: dark)').matches; } catch (_) { return true; } };
@@ -149,8 +165,8 @@
     set('--accent-grad', `linear-gradient(135deg, ${acc}, ${acc2 || acc})`);
     set('--accent-glow', rgba(acc, b.scheme === 'light' ? 0.35 : 0.5));
     set('--accent-ink', lum(acc2 ? mix(acc, acc2, 0.5) : acc) > 0.6 ? '#0b0c10' : '#ffffff');
-    set('--radius', (cfg.radius ?? 10) + 'px');
-    set('--shadow', b.scheme === 'light' ? '0 1px 2px rgba(20,24,40,.06), 0 8px 24px rgba(20,24,40,.07)' : '0 1px 0 rgba(255,255,255,.03) inset, 0 10px 30px rgba(0,0,0,.22)');
+    const rad = cfg.radius ?? 6; set('--radius', rad + 'px'); set('--radius-sm', Math.max(3, Math.round(rad * 0.7)) + 'px');
+    set('--shadow', pr.flat ? 'none' : b.scheme === 'light' ? '0 1px 2px rgba(20,24,40,.06), 0 8px 24px rgba(20,24,40,.07)' : '0 1px 0 rgba(255,255,255,.03) inset, 0 10px 30px rgba(0,0,0,.22)');
     set('--ruler-tick', b.line2); set('--ruler-text', b.muted);
     set('color-scheme', b.scheme);
     // clip colours
@@ -162,6 +178,7 @@
     set('--track-h', { compact: '48px', cozy: '58px', roomy: '70px' }[cfg.density] || '58px');
     const bd = document.body.classList;
     bd.toggle('theme-light', b.scheme === 'light');
+    bd.toggle('ui-flat', !!pr.flat && !grad);
     bd.toggle('dens-compact', cfg.density === 'compact'); bd.toggle('dens-roomy', cfg.density === 'roomy');
     bd.toggle('fx-glow', !!cfg.glow); bd.toggle('fx-grad', !!acc2);
     bd.toggle('reduce-motion', cfg.motion === 'reduced');
@@ -193,10 +210,10 @@
       const v = o[k];
       if (k === 'custom') { if (v && typeof v === 'object') cfg.custom = { hue: +v.hue || 0, sat: clamp(+v.sat || 0, 0, 100), scheme: v.scheme === 'light' ? 'light' : 'dark', name: String(v.name || 'Shared theme').slice(0, 40), accent: /^#[0-9a-f]{6}$/i.test(v.accent) ? v.accent : undefined, accent2: /^#[0-9a-f]{6}$/i.test(v.accent2) ? v.accent2 : undefined }; }
       else if (k === 'accent' || k === 'accent2') cfg[k] = v === 'none' ? 'none' : /^#[0-9a-f]{6}$/i.test(v) ? v : null;
-      else if (k === 'preset') cfg.preset = v === 'custom' || TH.PRESETS.some((p) => p.id === v) ? v : 'dark';
+      else if (k === 'preset') cfg.preset = v === 'custom' || TH.PRESETS.some((p) => p.id === v) ? v : 'graphite';
       else if (k === 'gradient') cfg.gradient = TH.GRADIENTS.some((g) => g[0] === v) ? v : 'none';
       else if (k === 'glass') cfg.glass = clamp(+v || 0.82, 0.45, 1);
-      else if (k === 'radius') cfg.radius = clamp(+v || 10, 0, 20);
+      else if (k === 'radius') cfg.radius = clamp(Number.isFinite(+v) ? +v : 6, 0, 20);
       else if (k === 'clips') cfg.clips = v === 'theme' || TH.CLIPS[v] ? v : 'theme';
       else if (k === 'font') cfg.font = TH.FONTS[v] ? v : 'default';
       else if (k === 'density') cfg.density = ['compact', 'cozy', 'roomy'].includes(v) ? v : 'cozy';
@@ -312,7 +329,7 @@
       layout() {
         body.innerHTML = `${sec('Interface size', `<div class="ap-row"><span class="ap-a small">A</span><input type="range" id="apScale" min="0.8" max="1.3" step="0.05" value="${cfg.scale}"><span class="ap-a big">A</span><b class="ap-val" id="apScaleV">${Math.round(cfg.scale * 100)}%</b></div><p class="hint">Bigger for a large screen or comfy reading, smaller to fit more on a laptop.</p>`)}
           ${sec('Density', seg('density', [['compact', 'Compact'], ['cozy', 'Cozy'], ['roomy', 'Roomy']]) + '<p class="hint">Compact fits more tracks and tools on screen.</p>')}
-          ${sec('Corners', seg('radius', [[3, 'Sharp'], [10, 'Rounded'], [16, 'Soft']]))}
+          ${sec('Corners', seg('radius', [[2, 'Sharp'], [6, 'Standard'], [10, 'Rounded'], [16, 'Soft']]))}
           ${sec('Font', `<div class="ap-fonts">${Object.entries(TH.FONTS).map(([id, [n, f]]) => `<button class="${cfg.font === id ? 'on' : ''}" data-f="${id}" style="font-family:${f.replace(/"/g, '&quot;')}"><b>Aa</b><span>${n}</span></button>`).join('')}</div>`)}
           ${sec('Effects', `<label class="ph-chk"><input type="checkbox" id="apGlow" ${cfg.glow ? 'checked' : ''}> ✨ Accent glow — buttons, playhead and the selected clip softly light up</label>`)}
           ${sec('Animations', seg('motion', [['full', 'Full'], ['reduced', 'Reduced']]) + '<p class="hint">Reduced keeps everything still — calmer, and lighter on older computers.</p>')}`;

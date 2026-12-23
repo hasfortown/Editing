@@ -42,6 +42,7 @@
     C.notices && C.notices.init();
     C.statusBar && C.statusBar.init();
     C.claude && C.claude.init();
+    if (C.theme.migrated) setTimeout(() => C.toast('Cutroom has a new grey look (Graphite). Prefer the old colours? Appearance → Themes → Classic dark.', 'info', 8000), 1800);
     C.pro && C.pro.init();
     const info = await N.info();
     if (!info.ffmpeg) C.toast('FFmpeg was not found — import of unusual formats and exporting will not work.', 'err', 8000);

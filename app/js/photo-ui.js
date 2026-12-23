@@ -66,7 +66,7 @@
     raf = null;
     if (!ws || C.mode !== 'photo') return;
     const k = dpr(), W = cv.width / k, H = cv.height / k;
-    cx.setTransform(k, 0, 0, k, 0, 0); cx.fillStyle = '#121318'; cx.fillRect(0, 0, W, H);
+    cx.setTransform(k, 0, 0, k, 0, 0); cx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg-2').trim() || '#191919'; cx.fillRect(0, 0, W, H);
     emptyEl.style.display = P.doc ? 'none' : 'grid';
     ox.setTransform(k, 0, 0, k, 0, 0); ox.clearRect(0, 0, W, H);
     if (!P.doc) return;

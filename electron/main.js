@@ -98,11 +98,11 @@ function createWindow() {
   nativeTheme.themeSource = 'dark';
   win = new BrowserWindow({
     width: 1480, height: 920, minWidth: 1080, minHeight: 680,
-    backgroundColor: '#0d0e12',
+    backgroundColor: '#1b1b1b',
     title: 'Cutroom',
     show: false,
     titleBarStyle: 'hidden',
-    titleBarOverlay: process.platform === 'darwin' ? undefined : { color: '#0d0e12', symbolColor: '#c9ccd6', height: 44 },
+    titleBarOverlay: process.platform === 'darwin' ? undefined : { color: '#1b1b1b', symbolColor: '#c4c4c4', height: 44 },
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -1116,6 +1116,6 @@ ipcMain.handle('fx:run', async (e, o = {}) => {
 
 // ---------- Title bar colors follow the app theme ----------
 ipcMain.handle('win:titlebar', async (_e, { color, symbol }) => {
-  try { if (win && process.platform !== 'darwin') win.setTitleBarOverlay({ color: /^#[0-9a-f]{6}$/i.test(color) ? color : '#0d0e12', symbolColor: symbol || '#c9ccd6', height: 44 }); } catch (_) {}
+  try { if (win && process.platform !== 'darwin') win.setTitleBarOverlay({ color: /^#[0-9a-f]{6}$/i.test(color) ? color : '#1b1b1b', symbolColor: symbol || '#c9ccd6', height: 44 }); } catch (_) {}
   return true;
 });

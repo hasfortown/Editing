@@ -24,7 +24,7 @@
         </div>
         <div class="home-stats" style="animation-delay:.38s"><span>${C.icon('film')}Video</span><span>${C.icon('photo')}Photo</span><span>${C.icon('clapper')}Animation</span><span class="hs-dot"></span><span>${C.TRANSITIONS.length} transitions</span><span>${C.fx.DEFS.length} effects</span><span>Live collaboration</span></div>
         <div class="home-editors">
-          <button class="editor-card video" data-ed="video" style="animation-delay:.45s"><canvas class="ec-art" data-art="video"></canvas><div class="ec-body"><div class="ec-ico">🎬</div><div><b>Video editor</b><small>Multi-track editing, 63 transitions, effects, motion tracking, masks, 3D & live collaboration</small></div></div><span class="ec-go" data-go="video">Open ${C.icon('nextFrame')}</span><i class="ec-glow"></i></button>
+          <button class="editor-card video" data-ed="video" style="animation-delay:.45s"><canvas class="ec-art" data-art="video"></canvas><div class="ec-body"><div class="ec-ico">🎬</div><div><b>Video editor</b><small>Multi-track editing, ${C.TRANSITIONS.length} transitions, speed ramps, effects, motion tracking, masks, 3D & live collaboration</small></div></div><span class="ec-go" data-go="video">Open ${C.icon('nextFrame')}</span><i class="ec-glow"></i></button>
           <button class="editor-card photo" data-ed="photo" style="animation-delay:.52s"><canvas class="ec-art" data-art="photo"></canvas><div class="ec-body"><div class="ec-ico">🖼️</div><div><b>Photo editor</b><small>Layers, masks, pen tool, remove tool, smart selections, layer styles & filters</small></div></div><span class="ec-go" data-go="photo">Open ${C.icon('nextFrame')}</span><i class="ec-glow"></i></button>
           <button class="editor-card anim" data-ed="anim" style="animation-delay:.59s"><canvas class="ec-art" data-art="anim"></canvas><div class="ec-body"><div class="ec-ico">✏️</div><div><b>Animate</b><small>Frame-by-frame drawing with onion skin, tweened text, shapes & images, GIF export</small></div></div><span class="ec-go" data-go="anim">Open ${C.icon('nextFrame')}</span><i class="ec-glow"></i></button>
         </div>
@@ -204,9 +204,10 @@
     const light = !!(pal && pal.base.scheme === 'light');
     const h0 = U ? U.hueOf(acc) : 175;
     const hx = (h, s, l) => (U ? U.hsl(h, s, l) : '#6d5cff');
-    const TC = { light, acc, base: light ? pal.base.bg : U ? U.mix(pal ? pal.base.bg : '#06070a', '#000000', 0.45) : '#06070a', dot: light ? '60,70,95' : '220,240,255', rgba: (h, a) => (U ? U.rgba(h, a) : `rgba(25,211,197,${a})`) };
+    const flat = !!(pal && pal.flat);
+    const TC = { light, flat, acc, base: light || flat ? pal.base.bg : U ? U.mix(pal ? pal.base.bg : '#06070a', '#000000', 0.45) : '#06070a', dot: flat ? (light ? '40,40,40' : '200,200,200') : light ? '60,70,95' : '220,240,255', rgba: (h, a) => (U ? U.rgba(h, a) : `rgba(25,211,197,${a})`) };
     TC.ribbons = [TC.rgba(acc, light ? 0.1 : 0.07), TC.rgba(acc2 || hx(h0 + 70, 75, 62), light ? 0.1 : 0.07), TC.rgba(hx(h0 + 150, 80, 60), light ? 0.07 : 0.05)];
-    const blobs = [[acc, 0.2, 0.3], [acc2 || hx(h0 + 70, 75, 60), 0.75, 0.25], [hx(h0 + 150, 80, 58), 0.6, 0.8], [hx(h0 - 40, 80, 56), 0.15, 0.85]];
+    const blobs = flat ? [[acc, 0.5, -0.25, '1c'], [light ? '#ffffff' : '#9a9a9a', 0.15, 0.9, light ? '55' : '14']] : [[acc, 0.2, 0.3], [acc2 || hx(h0 + 70, 75, 60), 0.75, 0.25], [hx(h0 + 150, 80, 58), 0.6, 0.8], [hx(h0 - 40, 80, 56), 0.15, 0.85]];
     const pts = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), vx: (Math.random() - 0.5) * 0.00025, vy: (Math.random() - 0.5) * 0.00025, r: 0.6 + Math.random() * 1.6 }));
     const arts = [...el.querySelectorAll('.ec-art')].map((c) => ({ c, x: c.getContext('2d'), kind: c.dataset.art }));
     const t0 = performance.now();
@@ -228,12 +229,12 @@
       const t = (performance.now() - t0) / 1000;
       cx.globalCompositeOperation = 'source-over'; cx.fillStyle = TC.base; cx.fillRect(0, 0, W, H);
       cx.globalCompositeOperation = TC.light ? 'source-over' : 'lighter';
-      blobs.forEach(([col, bx, by], i) => {
+      blobs.forEach(([col, bx, by, al], i) => {
         const x = (bx + Math.sin(t * 0.13 + i * 1.7) * 0.18) * W, y = (by + Math.cos(t * 0.11 + i * 2.3) * 0.16) * H, r = Math.max(W, H) * (0.42 + Math.sin(t * 0.2 + i) * 0.06);
-        const g = cx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col + (TC.light ? '2e' : '40')); g.addColorStop(1, col + '00'); cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+        const g = cx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col + (al || (TC.light ? '2e' : '40'))); g.addColorStop(1, col + '00'); cx.fillStyle = g; cx.fillRect(0, 0, W, H);
       });
       // aurora ribbons
-      for (let k = 0; k < 3; k++) {
+      for (let k = 0; k < (TC.flat ? 0 : 3); k++) {
         cx.beginPath(); const base = H * (0.18 + k * 0.09);
         for (let x = 0; x <= W; x += 24) { const y = base + Math.sin(x * 0.004 + t * (0.35 + k * 0.1) + k) * 40 + Math.sin(x * 0.011 - t * 0.5) * 14; x ? cx.lineTo(x, y) : cx.moveTo(x, y); }
         cx.lineTo(W, 0); cx.lineTo(0, 0); cx.closePath();
@@ -247,9 +248,9 @@
         if (near) { const dx = p.x * W - mouse.x, dy = p.y * H - mouse.y, d = Math.hypot(dx, dy); if (d < 140 && d > 0) { p.x += (dx / d) * 0.0009; p.y += (dy / d) * 0.0009; } }
       }
       cx.lineWidth = 1;
-      for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) { const a = pts[i], b = pts[j]; const d = Math.hypot((a.x - b.x) * W, (a.y - b.y) * H); if (d < 130) { cx.strokeStyle = `rgba(${TC.dot},${(1 - d / 130) * 0.16})`; cx.beginPath(); cx.moveTo(a.x * W, a.y * H); cx.lineTo(b.x * W, b.y * H); cx.stroke(); } }
+      for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) { const a = pts[i], b = pts[j]; const d = Math.hypot((a.x - b.x) * W, (a.y - b.y) * H); if (d < 130) { cx.strokeStyle = `rgba(${TC.dot},${(1 - d / 130) * (TC.flat ? 0.07 : 0.16)})`; cx.beginPath(); cx.moveTo(a.x * W, a.y * H); cx.lineTo(b.x * W, b.y * H); cx.stroke(); } }
       if (near) for (const p of pts) { const d = Math.hypot(p.x * W - mouse.x, p.y * H - mouse.y); if (d < 180) { cx.strokeStyle = TC.rgba(TC.acc, (1 - d / 180) * 0.35); cx.beginPath(); cx.moveTo(p.x * W, p.y * H); cx.lineTo(mouse.x, mouse.y); cx.stroke(); } }
-      for (const p of pts) { cx.fillStyle = `rgba(${TC.dot},.7)`; cx.beginPath(); cx.arc(p.x * W, p.y * H, p.r, 0, 6.283); cx.fill(); }
+      for (const p of pts) { cx.fillStyle = `rgba(${TC.dot},${TC.flat ? 0.28 : 0.7})`; cx.beginPath(); cx.arc(p.x * W, p.y * H, p.r, 0, 6.283); cx.fill(); }
       for (const a of arts) drawArt(a, t);
       raf = bgMode === 'calm' ? null : requestAnimationFrame(loop);
     };

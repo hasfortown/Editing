@@ -19,6 +19,17 @@ A fast, clean multi-track video editor for Windows. It has a modern dark interfa
 - **See what's coming next.** When the next version has passed all its Windows tests, it appears at the top of the [Releases page](https://github.com/hasfortown/Editing/releases) as **"Coming soon: Cutroom X"** with its list of changes. Cutroom's home screen shows it too. It turns into a normal release when it's ready to download.
 - **Get told about new versions.** Cutroom shows a banner and a Windows notification when a new version is out (you can switch the notification off). To get an email from GitHub too, click **Watch → Custom → Releases** at the top of this page.
 
+## What's new in 1.24
+
+- **🩶 A new grey look, Graphite:** Cutroom's main theme is now made of neutral greys, the look most professional editors use, so your colours aren't thrown off by a tinted interface.
+  - **Flat and calm:** panels sit flat on a slightly darker frame with no glow or shadow, corners are a little tighter, and the teal accent only marks what's active. The picture sits on plain dark grey.
+  - **Easy to read:** grey doesn't mean faint. Text, labels and dividers keep strong contrast, so small labels and the lines between panels stay easy to see.
+  - **Three brightness levels:** **Graphite** (the new default), **Charcoal** (darker) and **Silver** (light grey). Find them in **Appearance → Themes** (the ✨ button at the top, or **Help → Appearance & themes…**).
+  - Timeline clips use calmer **Studio** colours, and the home screen has a quiet grey backdrop. You can still switch to the animated one in **Customise**.
+  - **Upgrading?** If you were on the old default, Cutroom switches you to Graphite once and tells you. The old blue-black colours are still there as **Classic dark**. If you picked any other theme, it stays exactly as you set it.
+- **⌨️ Menus work from the keyboard:** in right-click menus, **↑ / ↓** move, **Enter** picks and **Esc** closes. A menu also closes by itself when a window such as Export opens, instead of staying on top of it.
+- **🧹 Small fixes:** the Video editor card on the home screen shows the right number of transitions (66), the empty Animate screen follows your accent colour instead of always glowing purple, and Cutroom opens in grey straight away instead of flashing blue first.
+
 ## What's new in 1.23
 
 - **⚡ Speed ramps:** make a clip race, slow right down for the big moment, then race off again, like the velocity edits on TikTok and Reels.
@@ -626,6 +637,7 @@ Video collaboration was re-tested end to end, and both copies stayed identical w
 - Color: brightness, contrast, saturation, temperature, hue, blur, vignette, black and white, sepia, and invert, plus 14 filter presets.
 - Text with any installed font: outline, shadow, background box, letter spacing, and 10 presets. In and out animations include pop, rise, typewriter, focus, and Ken Burns.
 - Solid-color clips, and canvas sizes of 16:9, 9:16, 1:1, 4:5, 4:3, and 21:9.
+- A neutral grey interface (**Graphite**, with darker **Charcoal** and light **Silver**), plus 19 more themes and your own in **Appearance**.
 - **Beat & velocity effects** (echo trail, beat punch, beat hit, speed smear) and one-click **edit styles** for TikTok-style edits.
 - **Video scopes** (waveform, RGB parade, vectorscope, histogram) and **safe zones** for TV and phone screens.
 

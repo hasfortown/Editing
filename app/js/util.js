@@ -245,10 +245,23 @@ window.C = window.C || {};
   };
   C.closeMenu = () => { C.$('#ctxMenu').classList.remove('show'); C.$$('.menu-btn.open').forEach((b) => b.classList.remove('open')); };
   document.addEventListener('mousedown', (e) => { if (!e.target.closest('#ctxMenu') && !e.target.closest('.menu-btn')) C.closeMenu(); });
+  // keyboard: Esc closes an open menu, ↑/↓ move through it and Enter picks the item
+  document.addEventListener('keydown', (e) => {
+    const m = C.$('#ctxMenu'); if (!m || !m.classList.contains('show')) return;
+    const items = [...m.querySelectorAll('.ctx-item:not(.disabled)')]; const cur = m.querySelector('.ctx-item.kb');
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); C.closeMenu(); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); e.stopImmediatePropagation(); if (!items.length) return;
+      let i = items.indexOf(cur); i = e.key === 'ArrowDown' ? (i + 1) % items.length : (i <= 0 ? items.length - 1 : i - 1);
+      if (cur) cur.classList.remove('kb'); items[i].classList.add('kb'); items[i].scrollIntoView({ block: 'nearest' }); return;
+    }
+    if (e.key === 'Enter' && cur) { e.preventDefault(); e.stopImmediatePropagation(); cur.click(); }
+  }, true);
 
   // Modal
   C.modal = (html, { onClose, dismissable = true, cls = '' } = {}) => {
     const bd = C.$('#modalBackdrop'), m = C.$('#modal');
+    C.closeMenu();
     if (C._modalClose) { const prev = C._modalClose; C._modalClose = null; try { prev(); } catch (_) {} }
     const token = {}; C._modalToken = token;
     C._modalDismissable = true;

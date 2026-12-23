@@ -8,7 +8,7 @@
   const LS = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } };
   const SS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
   const SECTIONS = [['hero', 'Logo & greeting'], ['stats', 'What Cutroom can do'], ['editors', 'Editors (video, photo, animate)'], ['tip', 'Tip of the day'], ['start', 'New project & quick actions'], ['friends', 'Friends & sessions'], ['recent', 'Your previous files']];
-  const DEF = { name: '', bg: 'aurora', bgColor: '#101521', bgImage: '', dim: 0.45, compact: false, order: SECTIONS.map((s) => s[0]), hidden: [], recentView: 'grid' };
+  const DEF = { name: '', bg: 'calm', bgColor: '#1f1f1f', bgImage: '', dim: 0.45, compact: false, order: SECTIONS.map((s) => s[0]), hidden: [], recentView: 'grid' };
   HC.prefs = () => { const p = Object.assign({}, DEF, LS('cutroom.home', {})); p.order = [...p.order.filter((k) => SECTIONS.some((s) => s[0] === k)), ...SECTIONS.map((s) => s[0]).filter((k) => !p.order.includes(k))]; return p; };
   const save = (p) => { SS('cutroom.home', p); apply(); };
   Hm.bgMode = () => HC.prefs().bg;
